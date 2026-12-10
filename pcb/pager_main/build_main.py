@@ -185,7 +185,7 @@ LED = ("LED_SMD", "LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm")      # pins 1 VDD, 2 DOU
 C0603 = ("Capacitor_SMD", "C_0603_1608Metric")
 # ring turned so every LED's capacitor clears the cut-out (spacing stays 22.5 deg; offset 19.75 deg found by search,
 # copper about 0.4 mm from the cut-out edge)
-a_first = 19.75                                               # LED1 at about 1 o'clock (nearest GPIO 5), chain runs clockwise
+a_first = 19.75                                               # LED1 at about 2:20 in the top view (19.75 deg above +x, nearest GPIO 5), chain runs clockwise
 for i in range(1, N_LED + 1):
     a = a_first - (i - 1) * 22.5
     x, y = R_LED * math.cos(math.radians(a)), R_LED * math.sin(math.radians(a))

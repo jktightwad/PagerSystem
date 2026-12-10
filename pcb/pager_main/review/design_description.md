@@ -35,7 +35,8 @@ U1 3V3 (module regulator) --+-- J1.3 touch module VCC
   27-58 mOhm, module B+ 74 mOhm (single shortest path; parallel paths make it lower).
 - **Placement for short power paths:** battery pads and Q3 / R10 in the bottom-left corner, motor pads and
   Q2 / D1 in the top-left corner, battery sense and buzzer driver above the module next to their GPIOs.
-  The LED chain starts at about 1 o'clock (LED1 next to GPIO 5); firmware needs a rotation offset.
+  The LED chain starts at about 2:20 in the top view, 19.75° above the module axis (LED1 next to GPIO 5),
+  and runs clockwise; firmware needs a rotation offset (see docs/esp32s3_pager_hardware.md).
 
 ## Signals (ESP32-S3 GPIO)
 | GPIO | Net | Use |
