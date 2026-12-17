@@ -402,6 +402,16 @@ void runTest() {                                                    // red, gree
 }
 
 // ======================= Mode decisions =======================
+// True while a computer's USB port is connected to the S3 module's own USB (native USB serial). The LOLIN32
+// prototype's USB goes through a separate USB-serial chip, so it can't be detected this way.
+bool usbHostConnected() {
+#if !defined(BOARD_LOLIN) && defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+  return HWCDC::isConnected();
+#else
+  return false;
+#endif
+}
+
 void decideMode() {
   if (mode == M_TEST) return;
   static bool lastDock = docked;
@@ -414,7 +424,11 @@ void decideMode() {
   if (docked) { if (mode != M_DOCKED) setMode(M_DOCKED); return; }
 
   bool up = linkUp();
-  if (mode != M_OOR && mode != M_BACK && everLinked && !up) {
+  // Charging = never an out-of-range alarm. The dock is handled above; USB-C from a computer is caught
+  // here (a plain USB charger can't be detected on these boards: no sense line on the USB 5 V).
+  bool usb = usbHostConnected();
+  if (mode == M_OOR && usb) { Serial.println("USB connected: out-of-range alarm off"); setMode(resumeMode); return; }
+  if (mode != M_OOR && mode != M_BACK && everLinked && !up && !usb) {
     resumeMode = (mode == M_ALERT || mode == M_ACKED) ? mode : M_IDLE;
     Serial.println("Base lost: OUT OF RANGE");
     setMode(M_OOR);
