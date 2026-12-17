@@ -18,8 +18,9 @@ Pick the environment in PlatformIO's status bar (or the project tasks list) befo
 1. Settings come from the one file for the whole system: `firmware/include/secrets.h` (copy
    `firmware/include/secrets.example.h`). Without it: built-in test key, no Wi-Fi.
 2. Plug the pager in by USB, choose `pager_s3` or `pager_lolin`, Upload.
-3. Serial Monitor: type `n3` then Enter to make it pager 3 (saved on the pager), then restart it so its
-   network name becomes `pager-3`. `i` shows its status, Wi-Fi and IP.
+3. Give it a number: on the base page press **Number** on its row (admin login), or in the Serial Monitor
+   type `n3` then Enter. The number is saved on the pager and its network name becomes
+   `poolqueue-pager-3` straight away. `i` shows its status, Wi-Fi and IP.
 
 ## Updates over Wi-Fi
 - After first joining Wi-Fi each power-up, the pager shows its IP as an open Wi-Fi network named

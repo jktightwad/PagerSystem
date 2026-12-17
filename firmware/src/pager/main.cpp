@@ -48,7 +48,7 @@
 #endif
 
 #define FW_MAJOR 0
-#define FW_MINOR 5
+#define FW_MINOR 6
 
 #if defined(BOARD_LOLIN)
 // ---- Pins: LOLIN32 Lite prototype (docs/pager_wiring.md) ----
@@ -265,6 +265,8 @@ void statusLoop() {
   if (millis() - last >= STATUS_EVERY_MS) { last = millis(); sendStatus(); }
 }
 
+void setNumber(uint8_t n);  // defined below (Touch section)
+
 void handleRx() {
   RxItem it;
   while (xQueueReceive(rxQueue, &it, 0) == pdTRUE) {
@@ -292,6 +294,10 @@ void handleRx() {
       continue;
     }
     if (memcmp(m.target, myMac, 6) != 0) continue;                 // for another pager
+    if (m.type == plink::SET_NUMBER) {
+      if (m.number >= 1 && m.number <= 15 && m.number != pagerNumber) setNumber(m.number);
+      continue;
+    }
     if (m.type == plink::PAGE && m.pageId != currentPage) {
       currentPage = m.pageId;
       Serial.printf("Paged (page %u)\n", currentPage);
@@ -302,6 +308,20 @@ void handleRx() {
       if (mode == M_ALERT || mode == M_ACKED) { Serial.println("Page cancelled by the base"); setMode(docked ? M_DOCKED : M_IDLE); }
     }
   }
+}
+
+extern bool otaStarted;
+extern String hostName;
+void otaSetup();
+// New pager number (from the base, or the serial n command): saved, and the network name follows
+void setNumber(uint8_t n) {
+  pagerNumber = n;
+  prefs.putUChar("num", n);
+  hostName = "poolqueue-pager-" + String(n);
+  Serial.printf("Pager number set to %u (network name %s)\n", n, hostName.c_str());
+  if (otaStarted) { ArduinoOTA.end(); otaStarted = false; if (WiFi.status() == WL_CONNECTED) otaSetup(); }
+  burstUntil = millis() + 600;
+  sendStatus();
 }
 
 // ======================= Touch =======================
@@ -662,7 +682,7 @@ void serialLoop() {
     char k = line[0];
     if (k == 'n') {
       int n = line.substring(1).toInt();
-      if (n >= 1 && n <= 15) { pagerNumber = n; prefs.putUChar("num", n); Serial.printf("Pager number set to %d\n", n); sendStatus(); }
+      if (n >= 1 && n <= 15) setNumber(n);
       else Serial.println("Use n1 .. n15");
     } else if (k == 'i') printInfo();
     else if (k == 't') { setMode(M_TEST); }

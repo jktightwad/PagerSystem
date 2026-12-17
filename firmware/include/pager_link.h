@@ -9,6 +9,7 @@
 //   base  -> all   HEARTBEAT  every second: "the base is here, on this channel"
 //   base  -> pager PAGE       repeated until the pager reports it (state ALERT/ACKED with that page id)
 //   base  -> pager CANCEL     repeated a few times
+//   base  -> pager SET_NUMBER repeated until the pager reports that number (number field)
 //   pager -> base  STATUS     every 3 s and on every change: state, battery, dock, page id, link RSSI, IP
 #pragma once
 #include <Arduino.h>
@@ -19,7 +20,7 @@ namespace plink {
 
 const uint32_t MAGIC = 0x50475232;          // "PGR2"; change if the layout below changes
 
-enum MsgType : uint8_t { HEARTBEAT = 1, PAGE = 2, CANCEL = 3, STATUS = 4 };
+enum MsgType : uint8_t { HEARTBEAT = 1, PAGE = 2, CANCEL = 3, STATUS = 4, SET_NUMBER = 5 };
 
 // Pager states as reported to the base
 enum PagerState : uint8_t { ST_DOCKED = 0, ST_IDLE = 1, ST_ALERT = 2, ST_ACKED = 3, ST_OUT_OF_RANGE = 4, ST_TEST = 5 };
@@ -43,7 +44,7 @@ struct __attribute__((packed)) Msg {
   uint32_t seq;           // sender's counter, +1 per message
   uint16_t pageId;        // PAGE / CANCEL: page number; STATUS: the page this pager last received
   uint8_t  state;         // STATUS: PagerState
-  uint8_t  number;        // STATUS: pager number (1-15, 0 = not set)
+  uint8_t  number;        // STATUS: pager number (1-15, 0 = not set); SET_NUMBER: the new number
   uint8_t  docked;        // STATUS: 1 on the dock
   uint16_t battMv;        // STATUS: battery millivolts
   int8_t   rssi;          // STATUS: signal of the base's last heartbeat at the pager

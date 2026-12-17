@@ -181,6 +181,9 @@ struct Pager {
   uint16_t pageId = 0;
   bool paging = false, delivered = false, acked = false, gaveUp = false;
   uint32_t pageStart = 0, lastSend = 0, cancelUntil = 0, lastCancelSend = 0;
+  // number assignment
+  uint8_t wantNumber = 0;
+  uint32_t numberUntil = 0, lastNumberSend = 0;
 };
 static const int MAX_PAGERS = 20;                      // ESP-NOW directly addressed device limit (design.md)
 static Pager pagers[MAX_PAGERS];
@@ -214,11 +217,11 @@ static void radioBegin() {
   Serial.printf("Pager radio on channel %d\n", currentChannel());
 }
 
-static void sendMsg(uint8_t type, const uint8_t* target, uint16_t pageId) {
+static void sendMsg(uint8_t type, const uint8_t* target, uint16_t pageId, uint8_t number = 0) {
   plink::Msg m = {};
   m.magic = plink::MAGIC; m.type = type;
   if (target) memcpy(m.target, target, 6);
-  m.boot = bootId; m.seq = ++txSeq; m.pageId = pageId;
+  m.boot = bootId; m.seq = ++txSeq; m.pageId = pageId; m.number = number;
   m.channel = currentChannel();
   plink::seal(m, PAGER_LINK_KEY);
   esp_now_send(BROADCAST, (const uint8_t*)&m, sizeof(m));
@@ -255,6 +258,11 @@ static void radioLoop() {
       if (now - p.pageStart > PAGE_GIVE_UP_MS) { p.paging = false; p.gaveUp = true; Serial.printf("Page to #%u not delivered\n", p.number); }
       else { p.lastSend = now; sendMsg(plink::PAGE, p.mac, p.pageId); }
     }
+    if (p.wantNumber) {
+      if (p.number == p.wantNumber) { Serial.printf("Pager %s is now #%u\n", plink::macStr(p.mac).c_str(), p.number); p.wantNumber = 0; }
+      else if (now > p.numberUntil) { Serial.printf("Pager %s didn't take number %u\n", plink::macStr(p.mac).c_str(), p.wantNumber); p.wantNumber = 0; }
+      else if (now - p.lastNumberSend >= 400) { p.lastNumberSend = now; sendMsg(plink::SET_NUMBER, p.mac, 0, p.wantNumber); }
+    }
     if (p.cancelUntil && now < p.cancelUntil && now - p.lastCancelSend >= 300) { p.lastCancelSend = now; sendMsg(plink::CANCEL, p.mac, p.pageId); }
     else if (p.cancelUntil && now >= p.cancelUntil) p.cancelUntil = 0;
   }
@@ -278,7 +286,7 @@ static void cancelPage(Pager& p) {
 #ifndef ADMIN_USER
 #define ADMIN_USER "admin"
 #endif
-[[maybe_unused]] static bool adminAuthed() {
+static bool adminAuthed() {
   if (strlen(ADMIN_PASSWORD) == 0) return true;
   if (server.authenticate(ADMIN_USER, ADMIN_PASSWORD)) return true;
   server.requestAuthentication();
@@ -303,6 +311,8 @@ button:hover{border-color:var(--acc)}.ok{color:var(--ok)}.bad{color:var(--bad);f
 <div class="muted">Pagers appear here as soon as the base hears them. "Page" repeats until the pager confirms it got it.</div>
 <script>
 async function act(a,mac){await fetch('/api/'+a+'?mac='+mac,{method:'POST'});load()}
+async function num(mac,cur){const n=prompt('Pager number (1-15)',cur||'');if(!n)return;
+ const r=await fetch('/api/number?mac='+mac+'&n='+encodeURIComponent(n),{method:'POST'});if(!r.ok)alert(await r.text());load()}
 async function load(){
  try{const r=await fetch('/api/pagers');const j=await r.json();
  document.getElementById('net').textContent=j.net+' · channel '+j.ch+' · up '+j.up+' s';
@@ -310,7 +320,8 @@ async function load(){
   const st=stale?'<span class="bad">not heard</span>':(p.state=='out of range'?'<span class="bad">out of range</span>':p.state+(p.docked?' (docked)':''));
   return '<tr><td><b>'+(p.num?('#'+p.num):'(no number)')+'</b> <span class="muted">'+p.mac.slice(-5)+' fw '+p.fw+(p.ip?' · '+p.ip:'')+'</span></td><td>'+st+'</td><td>'+p.page+'</td>'+
   '<td>'+p.rb+' / '+p.rp+' dBm</td><td>'+(p.mv/1000).toFixed(2)+' V</td><td>'+p.ago+' s</td>'+
-  '<td><button onclick="act(\'page\',\''+p.mac+'\')">Page</button> <button onclick="act(\'cancel\',\''+p.mac+'\')">Cancel</button></td></tr>'}).join('');
+  '<td><button onclick="act(\'page\',\''+p.mac+'\')">Page</button> <button onclick="act(\'cancel\',\''+p.mac+'\')">Cancel</button> '+
+  '<button onclick="num(\''+p.mac+'\','+p.num+')">'+(p.setting?'Setting #'+p.setting+'...':'Number')+'</button></td></tr>'}).join('');
  document.getElementById('rows').innerHTML=rows||'<tr><td colspan="7" class="muted">No pagers heard yet</td></tr>';
  }catch(e){}
 }
@@ -342,7 +353,8 @@ static void handlePagers() {
            "\",\"docked\":" + String(p.docked ? "true" : "false") + ",\"page\":\"" + page + "\",\"rb\":" + String(p.rssiAtBase) +
            ",\"rp\":" + String(p.rssiAtPager) + ",\"mv\":" + String(p.battMv) + ",\"ago\":" + String((millis() - p.lastSeen) / 1000) +
            ",\"fw\":\"" + String(p.fwMajor) + "." + String(p.fwMinor) +
-           "\",\"ip\":\"" + (p.ip ? IPAddress(p.ip).toString() : String("")) + "\"}";
+           "\",\"ip\":\"" + (p.ip ? IPAddress(p.ip).toString() : String("")) +
+           "\",\"setting\":" + String(p.wantNumber) + "}";
     }
   }
   j += "]}";
@@ -354,6 +366,22 @@ static void handlePage() {
   if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
   startPage(*p);
   server.send(200, "text/plain", "Paging");
+}
+// Give a pager its number (1-15). Setup, so admin-only (no login while ADMIN_PASSWORD is empty).
+static void handleNumber() {
+  if (!adminAuthed()) return;
+  Pager* p = pagerFromArg();
+  if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
+  int n = server.arg("n").toInt();
+  if (n < 1 || n > 15) { server.send(400, "text/plain", "Use a number from 1 to 15"); return; }
+  for (auto& o : pagers)
+    if (o.used && &o != p && o.number == n && millis() - o.lastSeen < 600000) {
+      server.send(409, "text/plain", "Number " + String(n) + " is already used by pager " + plink::macStr(o.mac));
+      return;
+    }
+  p->wantNumber = n; p->numberUntil = millis() + 30000; p->lastNumberSend = 0;
+  Serial.printf("Setting pager %s to #%d\n", plink::macStr(p->mac).c_str(), n);
+  server.send(200, "text/plain", "Setting number");
 }
 static void handleCancel() {
   Pager* p = pagerFromArg();
@@ -384,6 +412,7 @@ void setup() {
   server.on("/api/pagers", handlePagers);
   server.on("/api/page", HTTP_POST, handlePage);
   server.on("/api/cancel", HTTP_POST, handleCancel);
+  server.on("/api/number", HTTP_POST, handleNumber);
   server.begin();
 }
 

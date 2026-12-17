@@ -33,7 +33,9 @@ address. Open `http://<that IP>/` from a PC or phone on the same network.
   the base's own hotspot). Pagers find the channel by themselves.
 - `PAGER_LINK_KEY` (in `firmware/include/secrets.h`, used by the base and the pagers alike) signs the messages.
 - The page is open to everyone on the network (queue, registering, paging the next players). Only admin
-  functions (settings, page all / mute all, firmware upload; not built yet) will ask for `ADMIN_USER` /
-  `ADMIN_PASSWORD`.
+  functions ask for `ADMIN_USER` / `ADMIN_PASSWORD`: today that is **Number** (give a pager its number,
+  1-15; the base keeps resending it for 30 s until the pager confirms, and refuses a number another
+  pager seen in the last 10 minutes already has). Settings, page all / mute all and firmware upload
+  are not built yet.
 - If the office Wi-Fi drops for over a minute, the base rejoins; that blocks the heartbeat for a few
   seconds and can briefly trip the pagers' out-of-range alarm.
