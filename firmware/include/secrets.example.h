@@ -3,17 +3,17 @@
 // secrets.h is excluded from git: never commit real values.
 #pragma once
 
-// ---- Wi-Fi: the base and the pagers use the same network(s) ----
-// The base joins the strongest one in range; pagers join one for over-the-air updates.
+// ---- Wi-Fi (optional) ----
+// The base is normally set up through its open "PoolPager-Setup" hotspot (pick the network on a phone;
+// it's saved on the base). Networks listed here are tried too, and the pagers use them for updates.
 #define WIFI_NETWORKS { \
     {"office-network", "office-password"}, \
     {"home-network",   "home-password"}, \
 }
 
 // ---- Base ----
-// Base's own hotspot, used when no listed network is in range (password at least 8 characters)
-#define FALLBACK_AP_SSID  "PoolPager-Base"
-#define FALLBACK_AP_PASS  "change-me-please"
+// Name of the base's open setup hotspot (only up when it can't join a network)
+// #define SETUP_AP_SSID  "PoolPager-Setup"
 // Name the base answers to on the network (http://<name>.local where mDNS works)
 #define BASE_HOSTNAME     "poolpager"
 // Admin login: only for admin functions on the base page (settings, page all / mute all, firmware upload).

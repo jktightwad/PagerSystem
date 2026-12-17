@@ -1,8 +1,9 @@
 // Pool pager BASE firmware - step 2: network + pager radio (field-test version)
 //
-// Joins the strongest Wi-Fi network listed in secrets.h; if none is in range it starts its own
-// hotspot (FALLBACK_AP_SSID). Serves the pager page at http://<ip>/ (and http://<BASE_HOSTNAME>.local
-// where the network allows mDNS).
+// Wi-Fi: rejoins the network it was set up on (or one listed in secrets.h). If none can be joined it
+// opens the open setup hotspot "PoolPager-Setup" (SETUP_AP_SSID): join it from a phone, pick the network
+// and enter its password; the base saves it and connects. Serves the pager page at http://<ip>/ (and
+// http://<BASE_HOSTNAME>.local where the network allows mDNS).
 //
 // Pager radio (ESP-NOW, messages in firmware/include/pager_link.h): a heartbeat every second on the base's
 // Wi-Fi channel, so pagers know they're in range; a list of the pagers it hears; Page / Cancel per
@@ -15,6 +16,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <WiFiManager.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_random.h>
@@ -22,26 +24,54 @@
 
 // Settings for the whole system: firmware/include/secrets.h (copy firmware/include/secrets.example.h)
 #if __has_include("secrets.h")
-#include "secrets.h"
-#else
-#error "Missing firmware/include/secrets.h: copy firmware/include/secrets.example.h to secrets.h and fill it in"
+#include "secrets.h"                                    // optional: everything has a default
 #endif
 #ifndef PAGER_LINK_KEY
 #define PAGER_LINK_KEY "pool-pager-test-key-change-me"
 #endif
 
+#ifndef SETUP_AP_SSID
+#define SETUP_AP_SSID "PoolPager-Setup"
+#endif
+#ifndef BASE_HOSTNAME
+#define BASE_HOSTNAME "poolpager"
+#endif
+#ifndef ADMIN_PASSWORD
+#define ADMIN_PASSWORD ""
+#endif
 struct WifiCred { const char *ssid; const char *pass; };
+#ifdef WIFI_NETWORKS
 static const WifiCred WIFI_LIST[] = WIFI_NETWORKS;
 static const size_t WIFI_COUNT = sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]);
+#else
+static const WifiCred WIFI_LIST[] = {{"", ""}};
+static const size_t WIFI_COUNT = 0;
+#endif
 
 static WebServer server(80);
-static bool apMode = false;
 
 // ======================= Wi-Fi =======================
-// Scan, then try the listed networks that are in range, strongest first
+static bool waitConnected(uint32_t ms) {
+  uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < ms) delay(250);
+  if (WiFi.status() != WL_CONNECTED) return false;
+  Serial.printf("Connected to \"%s\": IP %s, channel %d\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.channel());
+  return true;
+}
+
+// 1) the network saved through the setup hotspot (or last joined), 2) networks listed in secrets.h,
+// strongest first
 static bool connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(BASE_HOSTNAME);
+  WiFiManager wm;
+  if (wm.getWiFiIsSaved()) {
+    Serial.printf("Joining saved network \"%s\"...\n", wm.getWiFiSSID(true).c_str());
+    WiFi.begin();
+    if (waitConnected(15000)) return true;
+    Serial.println("  failed");
+  }
+  if (WIFI_COUNT == 0) return false;
   int found = WiFi.scanNetworks();
   Serial.printf("Wi-Fi scan: %d networks\n", found);
 
@@ -63,24 +93,31 @@ static bool connectWifi() {
     const WifiCred &c = WIFI_LIST[cand[k].idx];
     Serial.printf("Joining \"%s\" (RSSI %d)...\n", c.ssid, cand[k].rssi);
     WiFi.begin(c.ssid, c.pass);
-    uint32_t start = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) delay(250);
-    if (WiFi.status() == WL_CONNECTED) {
-      Serial.printf("Connected: IP %s, channel %d\n", WiFi.localIP().toString().c_str(), WiFi.channel());
-      return true;
-    }
+    if (waitConnected(15000)) return true;
     Serial.println("  failed");
-    WiFi.disconnect(true);
+    WiFi.disconnect(false);
   }
   return false;
 }
 
-static void startHotspot() {
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(FALLBACK_AP_SSID, FALLBACK_AP_PASS);
-  apMode = true;
-  Serial.printf("No listed network in range: hotspot \"%s\" at http://%s\n",
-                FALLBACK_AP_SSID, WiFi.softAPIP().toString().c_str());
+// Open setup hotspot for up to 5 minutes: join it from a phone, pick the network, enter its password.
+// The base saves the network and connects. Returns true when connected.
+static bool runSetupHotspot() {
+  Serial.printf("No network joined: open setup hotspot \"%s\" for 5 minutes. Join it from a phone and pick the network.\n", SETUP_AP_SSID);
+  WiFiManager wm;
+  wm.setConfigPortalTimeout(300);
+  wm.setTitle("Pool pager base");
+  bool ok = wm.startConfigPortal(SETUP_AP_SSID);        // open hotspot: no password needed to set it up
+  if (ok) waitConnected(5000);
+  return ok && WiFi.status() == WL_CONNECTED;
+}
+
+// Keep trying until the base is on a network (setup hotspot in between)
+static void joinNetwork() {
+  while (!connectWifi()) {
+    if (runSetupHotspot()) break;
+  }
+  WiFi.setAutoReconnect(true);
 }
 
 static uint8_t currentChannel() {
@@ -144,7 +181,7 @@ static void radioBegin() {
   esp_now_peer_info_t p = {};
   memcpy(p.peer_addr, BROADCAST, 6);
   p.channel = 0;                                       // the current channel
-  p.ifidx = apMode ? WIFI_IF_AP : WIFI_IF_STA;
+  p.ifidx = WIFI_IF_STA;
   esp_now_add_peer(&p);
   Serial.printf("Pager radio on channel %d\n", currentChannel());
 }
@@ -262,8 +299,7 @@ static Pager* pagerFromArg() {
 static void handleRoot() { server.send_P(200, "text/html", PAGE_HTML); }
 
 static void handlePagers() {
-  String net = apMode ? String(FALLBACK_AP_SSID) + " (own hotspot) · " + WiFi.softAPIP().toString()
-                      : WiFi.SSID() + " · " + WiFi.localIP().toString() + " · " + String(WiFi.RSSI()) + " dBm";
+  String net = WiFi.SSID() + " · " + WiFi.localIP().toString() + " · " + String(WiFi.RSSI()) + " dBm";
   String j = "{\"net\":\"" + net + "\",\"ch\":" + String(currentChannel()) + ",\"up\":" + String(millis() / 1000) + ",\"pagers\":[";
   bool first = true;
   // sorted by pager number (unnumbered last)
@@ -308,8 +344,7 @@ void setup() {
   nextPageId = (esp_random() & 0x7FFF) | 1;            // pagers ignore a page id they already have
   rxQueue = xQueueCreate(32, sizeof(RxItem));
 
-  if (!connectWifi()) startHotspot();
-  WiFi.setAutoReconnect(true);
+  joinNetwork();
   radioBegin();
 
   if (MDNS.begin(BASE_HOSTNAME)) {
@@ -331,13 +366,15 @@ void loop() {
   // If the office Wi-Fi stays down, rejoin (this blocks for a while: pagers may briefly lose the base)
   static uint32_t lastCheck = 0, downSince = 0;
   static uint8_t lastCh = 0;
-  if (!apMode && millis() - lastCheck > 5000) {
+  if (millis() - lastCheck > 5000) {
     lastCheck = millis();
     if (WiFi.status() != WL_CONNECTED) {
       if (!downSince) downSince = millis();
       if (millis() - downSince > 60000) {
         Serial.println("Wi-Fi lost for a minute, reconnecting...");
-        if (!connectWifi()) startHotspot();
+        server.stop();                                  // the setup hotspot uses port 80 itself
+        joinNetwork();
+        server.begin();
         radioBegin();
         downSince = 0;
       }
