@@ -1,4 +1,4 @@
-// Pool pager firmware, first field-test version. Two builds (platformio.ini):
+// PoolQueue pager firmware, first field-test version. Two builds (platformio.ini):
 //   s3_pager      the ESP32-S3 pager board (pcb/pager_main)
 //   lolin_pager   the LOLIN32 Lite prototype pager (docs/pager_wiring.md: active buzzer, other pins)
 //
@@ -44,7 +44,7 @@
 #endif
 #ifndef PAGER_LINK_KEY
 #warning "No firmware/include/secrets.h: using the built-in test key (must match the base) and no Wi-Fi"
-#define PAGER_LINK_KEY "pool-pager-test-key-change-me"
+#define PAGER_LINK_KEY "poolqueue-test-key-change-me"
 #endif
 
 #define FW_MAJOR 0
@@ -611,9 +611,9 @@ void setup() {
   docked = onDockRaw();
 
   radioBegin();
-  hostName = pagerNumber ? "pager-" + String(pagerNumber) : "pager-" + WiFi.macAddress().substring(12, 14) + WiFi.macAddress().substring(15, 17);
+  hostName = pagerNumber ? "poolqueue-pager-" + String(pagerNumber) : "poolqueue-pager-" + WiFi.macAddress().substring(12, 14) + WiFi.macAddress().substring(15, 17);
   hostName.toLowerCase();
-  Serial.printf("\nPool pager (%s) fw %d.%d, pager #%u, MAC %s\n", BOARD_NAME, FW_MAJOR, FW_MINOR, pagerNumber, WiFi.macAddress().c_str());
+  Serial.printf("\nPoolQueue Pager (%s) fw %d.%d, pager #%u, MAC %s\n", BOARD_NAME, FW_MAJOR, FW_MINOR, pagerNumber, WiFi.macAddress().c_str());
   if (pagerNumber == 0) Serial.println("Pager number not set: type n1 .. n15");
   help();
   mode = docked ? M_DOCKED : M_IDLE; modeSince = millis();

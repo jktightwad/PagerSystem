@@ -1,7 +1,7 @@
 # Base firmware (proof of concept)
 
 Firmware for the pool pager base. **Step 2: network + pager radio** (joins the office Wi-Fi,
-set up through its open PoolPager-Setup hotspot; sends the pager heartbeat
+set up through its open PoolQueue-Base hotspot; sends the pager heartbeat
 over ESP-NOW; its page lists the pagers it hears with **Page / Cancel** buttons). Queue, badge
 reader and pager binding come next. Pager side: `firmware/src/pager/`.
 
@@ -9,7 +9,7 @@ reader and pager binding come next. Pager side: `firmware/src/pager/`.
 
 ## First start: choose the network
 If the base can't join a network (first start, or the saved network is gone), it opens an **open hotspot
-"PoolPager-Setup"** for 5 minutes, then retries. Join it from a phone (a setup page opens, or browse to
+"PoolQueue-Base"** for 5 minutes, then retries. Join it from a phone (a setup page opens, or browse to
 192.168.4.1), pick the office network, enter its password, Save. The base remembers it and rejoins by itself.
 Networks listed in `firmware/include/secrets.h` (optional) are tried too.
 

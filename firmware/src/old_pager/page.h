@@ -5,7 +5,7 @@
 static const char PAGE_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pool pager</title>
+<title>PoolQueue Pager</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--muted:#6b7280;--line:#e3e6ea;--acc:#1f6feb;--ok:#1a7f37;--bad:#cf222e}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--ink:#e6e8eb;--muted:#9aa3ad;--line:#2a2f37;--acc:#4c8dff;--ok:#3fb950;--bad:#f85149}}
@@ -22,7 +22,7 @@ button:hover,a.btn:hover{border-color:var(--acc)}button.on{background:var(--acc)
 input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 #msg{min-height:20px;color:var(--muted);font-size:13px}
 </style></head><body><main>
-<h1 id="title">Pool pager</h1>
+<h1 id="title">PoolQueue Pager</h1>
 
 <div class="card"><h2>Status</h2><div class="grid">
 <div><div class="k">State</div><div class="v" id="state">-</div></div>
@@ -68,7 +68,7 @@ input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8p
 <input id="name" maxlength="24" placeholder="pager name"><button onclick="rename()">Rename</button></div>
 <div class="btns">
 <a class="btn" href="/update">Firmware update</a>
-<button onclick="if(confirm('Forget all saved Wi-Fi networks and reboot into the PoolPager-Setup hotspot?'))cmd('forgetwifi')">Forget Wi-Fi</button>
+<button onclick="if(confirm('Forget all saved Wi-Fi networks and reboot into the PoolQueue-Pager hotspot?'))cmd('forgetwifi')">Forget Wi-Fi</button>
 <button onclick="if(confirm('Reboot the pager?'))cmd('reboot')">Reboot</button>
 </div></div>
 <div id="msg"></div>

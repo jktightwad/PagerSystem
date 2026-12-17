@@ -24,7 +24,7 @@
 
 #define FW_VERSION   1
 
-#define AP_SSID      "PoolPager-OTA"
+#define AP_SSID      "PoolQueue-OTA"
 #define AP_PASS      "change-me-please"
 #define BASE_URL     "http://192.168.4.1"
 #ifndef LED_PIN

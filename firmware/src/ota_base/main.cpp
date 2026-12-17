@@ -22,7 +22,7 @@
 #include <LittleFS.h>
 #include <MD5Builder.h>
 
-#define AP_SSID     "PoolPager-OTA"
+#define AP_SSID     "PoolQueue-OTA"
 #define AP_PASS     "change-me-please"   // WPA2, at least 8 characters
 #define AP_CHANNEL  1                    // must match the ESP-NOW channel later
 
@@ -52,7 +52,7 @@ static void writeText(const char *path, const String &s) {
 static void handleRoot() {
   String page =
     "<!doctype html><meta name=viewport content='width=device-width'>"
-    "<h2>Pool pager firmware</h2>"
+    "<h2>PoolQueue firmware</h2>"
     "<p>Current version: <b>" + readText("/version.txt") + "</b><br>"
     "MD5: " + readText("/pager.md5") + "</p>"
     "<form method=POST action=/upload enctype=multipart/form-data>"

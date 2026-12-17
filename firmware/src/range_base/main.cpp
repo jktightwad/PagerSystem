@@ -1,4 +1,4 @@
-// Pool pager ESP-NOW range test - BASE (stays at the pool table)
+// PoolQueue ESP-NOW range test - BASE (stays at the pool table)
 //
 // Listens for pings from the walker unit and replies to each one with a pong
 // that includes the signal strength (RSSI) the base measured for that ping.

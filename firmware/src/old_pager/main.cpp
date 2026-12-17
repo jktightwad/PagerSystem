@@ -1,4 +1,4 @@
-// Pool pager firmware (proof of concept)
+// PoolQueue pager firmware, first LOLIN version (proof of concept)
 //
 // Hardware: LOLIN32 Lite, 16-LED WS2812 ring, active buzzer, vibration motor,
 // touch module, dock sense and battery dividers (docs/pager_wiring.md).
@@ -6,16 +6,16 @@
 // Wi-Fi (same scheme as the desktop notifier light):
 //   - tries the networks it has joined before (saved on the pager) and the
 //     ones in include/secrets.h, strongest first, hidden ones last
-//   - if none connects: opens the open hotspot "PoolPager-Setup" for 5 min
+//   - if none connects: opens the open hotspot "PoolQueue-Pager" for 5 min
 //     (ring purple); join it from a phone and pick the network
-//   - once connected: for 60 s runs a hotspot named "PoolPager-<ip>" (e.g.
-//     PoolPager-192-168-1-87) so the IP can be read from a phone's Wi-Fi list
+//   - once connected: for 60 s runs a hotspot named "PoolQueue-Pager-<ip>" (e.g.
+//     PoolQueue-Pager-192-168-1-87) so the IP can be read from a phone's Wi-Fi list
 //     (ring blinks purple); also printed on the serial monitor
 //   - hold the touch pad for 5 s while powering up to forget saved networks
 // Boot lights (as the desktop notifier): blue progress bar while scanning,
 // orange while joining, steady purple (middle 6) during the setup hotspot,
 // green flash when joined through it, then middle-6 purple blink while the
-// PoolPager-<ip> hotspot is up. Wi-Fi runs in the background: the pager works
+// PoolQueue-Pager-<ip> hotspot is up. Wi-Fi runs in the background: the pager works
 // straight away, and any touch, page action, serial command or docking takes
 // the ring over from the boot lights. Docking / lifting always sets the mode.
 // Touch: 1 tap = light on (not while reserved; "your turn" = acknowledge),
@@ -115,7 +115,7 @@ bool reserved(State s) { return s == CONFIRM || s == WAITING || s == ALERT || s 
 State state = DOCKED;
 uint32_t stateSince = 0;
 bool demoMode = false;
-uint32_t discoveryUntil = 0;     // PoolPager-<ip> hotspot up until then
+uint32_t discoveryUntil = 0;     // PoolQueue-Pager-<ip> hotspot up until then
 bool discoveryBlink = false;     // middle-6 purple blink while it's up (stops on any page action)
 uint32_t beepUntil = 0, vibeUntil = 0;
 
@@ -417,7 +417,7 @@ void rememberCurrentNetwork() {
 
 // Wi-Fi runs in the background (nothing here blocks), so the pager can be
 // used straight away. Known networks in range are tried strongest first, then
-// unseen (maybe hidden) ones; if none connects at power-up, the PoolPager-Setup
+// unseen (maybe hidden) ones; if none connects at power-up, the PoolQueue-Pager
 // hotspot runs for 5 min; offline, it rescans once a minute.
 enum WifiPhase { WF_SCAN, WF_JOIN, WF_PORTAL, WF_ONLINE, WF_OFFLINE };
 WifiPhase wf = WF_SCAN;
@@ -435,10 +435,10 @@ void startScan() {
 }
 void startPortal() {
   portalTried = true;
-  Serial.println("[WiFi] Opening hotspot PoolPager-Setup for 5 min: join it and pick the network");
+  Serial.println("[WiFi] Opening hotspot PoolQueue-Pager for 5 min: join it and pick the network");
   wm.setConfigPortalBlocking(false);
   wm.setConfigPortalTimeout(300);
-  wm.startConfigPortal("PoolPager-Setup");
+  wm.startConfigPortal("PoolQueue-Pager");
   wf = WF_PORTAL; wfAt = millis();
 }
 void joinNext() {
@@ -459,7 +459,7 @@ void joinNext() {
 void announceIp() {
   String ip = WiFi.localIP().toString();
   ip.replace(".", "-");
-  String ap = "PoolPager-" + ip;
+  String ap = "PoolQueue-Pager-" + ip;
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(ap.c_str());
   discoveryUntil = millis() + 60000;
@@ -619,7 +619,7 @@ void handleCmd() {
   }
   else if (c == "forgetwifi") {
     prefs.putBool("forget", true);
-    server.send(200, "text/plain", "Forgetting Wi-Fi, rebooting into the PoolPager-Setup hotspot");
+    server.send(200, "text/plain", "Forgetting Wi-Fi, rebooting into the PoolQueue-Pager hotspot");
     delay(500); ESP.restart();
   }
   else if (c == "reboot") { server.send(200, "text/plain", "Rebooting"); delay(500); ESP.restart(); }
@@ -700,13 +700,13 @@ void setup() {
   ringFill(0);
 
   prefs.begin("pager", false);
-  char def[16];
-  snprintf(def, sizeof(def), "pager-%06llx", (unsigned long long)(ESP.getEfuseMac() >> 24) & 0xFFFFFF);
+  char def[24];
+  snprintf(def, sizeof(def), "poolqueue-%06llx", (unsigned long long)(ESP.getEfuseMac() >> 24) & 0xFFFFFF);
   pagerName = prefs.getString("name", def);
   fxColor = prefs.getUInt("fxColor", 0xFF0000);
   fxBright = prefs.getUChar("fxBright", 64);
   fxDelay = prefs.getULong("fxDelay", 35);
-  Serial.printf("\nPool pager %s, firmware %s\n", pagerName.c_str(), FW_VERSION);
+  Serial.printf("\nPoolQueue pager %s, firmware %s\n", pagerName.c_str(), FW_VERSION);
 
   if (!LittleFS.begin(true)) Serial.println("LittleFS: mount failed");
   wifiStore.load();
@@ -752,7 +752,7 @@ void loop() {
   if (vibeUntil && millis() > vibeUntil) { vibeUntil = 0; vibe(false); }
 
   if (demoMode) runDemo();
-  // boot lights (Wi-Fi progress, PoolPager-<ip> blink) until the pager is used
+  // boot lights (Wi-Fi progress, PoolQueue-Pager-<ip> blink) until the pager is used
   if (!drawBootLights()) {
     switch (state) {
       case DOCKED:  runDocked();  break;

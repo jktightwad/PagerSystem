@@ -1,11 +1,11 @@
-// Pool pager ESP-NOW range test - WALKER (carry it around the office)
+// PoolQueue ESP-NOW range test - WALKER (carry it around the office)
 //
 // Sends a ping every PING_INTERVAL_MS. The base replies with a pong, so each
 // successful round trip proves BOTH directions work (base -> pager alert and
 // pager -> base acknowledge), like the real system.
 //
 // No laptop needed: the walker runs its own Wi-Fi hotspot with a live results
-// page. Join "PoolPager-Range" on your phone (password below) and open
+// page. Join "PoolQueue-Range" on your phone (password below) and open
 // http://192.168.4.1 . At each spot, stand still ~15 s, type a name and tap
 // Record. Results can be downloaded as CSV. (Serial output still works too.)
 //
@@ -49,7 +49,7 @@ Adafruit_NeoPixel ring(16, RING_PIN, NEO_GRB + NEO_KHZ800);   // GRB confirmed o
 #define HISTORY_WINDOWS   3     // a recorded spot = the last 3 windows (15 s)
 #define MAX_SPOTS         60
 
-#define AP_SSID           "PoolPager-Range"
+#define AP_SSID           "PoolQueue-Range"
 #define AP_PASS           "pooltable"   // at least 8 characters
 
 const uint32_t MAGIC = 0x504F4F4C;  // "POOL"

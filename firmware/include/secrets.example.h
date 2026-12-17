@@ -4,7 +4,7 @@
 #pragma once
 
 // ---- Wi-Fi (optional) ----
-// The base is normally set up through its open "PoolPager-Setup" hotspot (pick the network on a phone;
+// The base is normally set up through its open "PoolQueue-Base" hotspot (pick the network on a phone;
 // it's saved on the base). Networks listed here are tried too, and the pagers use them for updates.
 #define WIFI_NETWORKS { \
     {"office-network", "office-password"}, \
@@ -13,9 +13,9 @@
 
 // ---- Base ----
 // Name of the base's open setup hotspot (only up when it can't join a network)
-// #define SETUP_AP_SSID  "PoolPager-Setup"
+// #define SETUP_AP_SSID  "PoolQueue-Base"
 // Name the base answers to on the network (http://<name>.local where mDNS works)
-#define BASE_HOSTNAME     "poolpager"
+#define BASE_HOSTNAME     "poolqueue-base"
 // Admin login: only for admin functions on the base page (settings, page all / mute all, firmware upload).
 // The page itself is open to everyone. (The old LOLIN pager firmware also uses it for its whole page.)
 #define ADMIN_USER        "admin"
@@ -25,7 +25,7 @@
 
 // ---- Base and pagers ----
 // Shared key that signs every pager <-> base message (any long random text)
-#define PAGER_LINK_KEY    "pool-pager-test-key-change-me"
+#define PAGER_LINK_KEY    "poolqueue-test-key-change-me"
 // Password for over-the-air pager uploads (PlatformIO: set PAGER_OTA_PASSWORD on your computer to the same)
 #define OTA_PASSWORD      "change-me-ota"
 
@@ -35,4 +35,4 @@
 
 // ---- Old test builds only ----
 // alert_test: its network name (OTA upload target <name>.local)
-#define PAGER_HOSTNAME    "pager-1"
+#define PAGER_HOSTNAME    "poolqueue-pager-1"

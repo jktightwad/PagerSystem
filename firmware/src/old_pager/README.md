@@ -15,10 +15,10 @@ tested.** `pager_alert_test/` stays as the bench test sketch.
 - Tries networks it has joined before (saved on the pager) and the ones in
   `secrets.h`, strongest first. The ring shows dim blue while scanning,
   orange while joining.
-- If none connects: open hotspot **PoolPager-Setup** for 5 min (ring
+- If none connects: open hotspot **PoolQueue-Pager** for 5 min (ring
   purple). Join it from a phone and pick the network.
-- Once connected: for 60 s a hotspot named **PoolPager-<ip>** (e.g.
-  `PoolPager-192-168-1-87`) shows the IP in a phone's Wi-Fi list; the ring
+- Once connected: for 60 s a hotspot named **PoolQueue-Pager-<ip>** (e.g.
+  `PoolQueue-Pager-192-168-1-87`) shows the IP in a phone's Wi-Fi list; the ring
   blinks purple. Serial monitor: type `i`.
 - Hold the touch pad for 5 s while powering up to forget saved networks.
 
@@ -26,7 +26,7 @@ tested.** `pager_alert_test/` stays as the bench test sketch.
 Blue progress bar while scanning, orange while joining a network, steady
 purple (middle 6 LEDs) while the setup hotspot is up, a green flash when
 joined through it, then a middle-6 purple blink for up to 60 s while the
-PoolPager-<ip> hotspot shows the IP. Wi-Fi connects in the background, so the
+PoolQueue-Pager-<ip> hotspot shows the IP. Wi-Fi connects in the background, so the
 pager works straight away: a touch, a serial command, docking / lifting, or
 (once connected) opening the page or any page action takes the ring over from
 the boot lights. The page is available once Wi-Fi is connected (during the

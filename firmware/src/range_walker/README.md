@@ -14,7 +14,7 @@ Both sketches must use the same `CHANNEL` and `USE_LR_MODE` values.
 1. In PlatformIO select `range_base_c3` (or `range_base_lolin`),
    Clean, Upload.
 2. Select `range_walker_lolin`, Clean, Upload.
-3. Power both. On your phone, join Wi-Fi **PoolPager-Range** (password
+3. Power both. On your phone, join Wi-Fi **PoolQueue-Range** (password
    **pooltable**) and open **http://192.168.4.1**. Your phone may warn that
    the network has no internet; stay connected anyway.
 4. With both boards side by side the page should show ~100% (green).

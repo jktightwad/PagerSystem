@@ -1,7 +1,7 @@
-// Pool pager BASE firmware - step 2: network + pager radio (field-test version)
+// PoolQueue BASE firmware - step 2: network + pager radio (field-test version)
 //
 // Wi-Fi: rejoins the network it was set up on (or one listed in secrets.h). If none can be joined it
-// opens the open setup hotspot "PoolPager-Setup" (SETUP_AP_SSID): join it from a phone, pick the network
+// opens the open setup hotspot "PoolQueue-Base" (SETUP_AP_SSID): join it from a phone, pick the network
 // and enter its password; the base saves it and connects. Serves the pager page at http://<ip>/ (and
 // http://<BASE_HOSTNAME>.local where the network allows mDNS).
 //
@@ -27,14 +27,14 @@
 #include "secrets.h"                                    // optional: everything has a default
 #endif
 #ifndef PAGER_LINK_KEY
-#define PAGER_LINK_KEY "pool-pager-test-key-change-me"
+#define PAGER_LINK_KEY "poolqueue-test-key-change-me"
 #endif
 
 #ifndef SETUP_AP_SSID
-#define SETUP_AP_SSID "PoolPager-Setup"
+#define SETUP_AP_SSID "PoolQueue-Base"
 #endif
 #ifndef BASE_HOSTNAME
-#define BASE_HOSTNAME "poolpager"
+#define BASE_HOSTNAME "poolqueue-base"
 #endif
 #ifndef ADMIN_PASSWORD
 #define ADMIN_PASSWORD ""
@@ -106,7 +106,7 @@ static bool runSetupHotspot() {
   Serial.printf("No network joined: open setup hotspot \"%s\" for 5 minutes. Join it from a phone and pick the network.\n", SETUP_AP_SSID);
   WiFiManager wm;
   wm.setConfigPortalTimeout(300);
-  wm.setTitle("Pool pager base");
+  wm.setTitle("PoolQueue Base");
   bool ok = wm.startConfigPortal(SETUP_AP_SSID);        // open hotspot: no password needed to set it up
   if (ok) waitConnected(5000);
   return ok && WiFi.status() == WL_CONNECTED;
@@ -258,7 +258,7 @@ static void cancelPage(Pager& p) {
 }
 
 static const char PAGE_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pool pager base</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>PoolQueue Base</title>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--muted:#6b7280;--line:#e3e6ea;--acc:#1f6feb;--ok:#1a7f37;--bad:#cf222e}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--ink:#e6e8eb;--muted:#9aa3ad;--line:#2a2f37;--acc:#4c8dff;--ok:#3fb950;--bad:#f85149}}
@@ -269,7 +269,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;
 th{color:var(--muted);font-weight:600;font-size:13px}button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
 button:hover{border-color:var(--acc)}.ok{color:var(--ok)}.bad{color:var(--bad);font-weight:600}
 </style></head><body><main>
-<h1>Pool pager base</h1><div class="muted" id="net">-</div>
+<h1>PoolQueue Base</h1><div class="muted" id="net">-</div>
 <div class="card"><table><thead><tr><th>Pager</th><th>State</th><th>Page</th><th>Signal (base / pager)</th><th>Battery</th><th>Last heard</th><th></th></tr></thead>
 <tbody id="rows"><tr><td colspan="7" class="muted">No pagers heard yet</td></tr></tbody></table></div>
 <div class="muted">Pagers appear here as soon as the base hears them. "Page" repeats until the pager confirms it got it.</div>
@@ -339,7 +339,7 @@ void setup() {
   Serial.begin(115200);
   uint32_t t = millis();
   while (!Serial && millis() - t < 3000) delay(10);   // native-USB boards
-  Serial.println("\nPool pager base");
+  Serial.println("\nPoolQueue Base");
   bootId = esp_random();
   nextPageId = (esp_random() & 0x7FFF) | 1;            // pagers ignore a page id they already have
   rxQueue = xQueueCreate(32, sizeof(RxItem));

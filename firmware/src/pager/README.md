@@ -27,7 +27,7 @@ Pick the environment in PlatformIO's status bar (or the project tasks list) befo
 - Once it knows the base's channel it only joins Wi-Fi on that channel. If it joins Wi-Fi but hears no base
   there within 8 s, it drops Wi-Fi for a minute to find the base: the base link always comes first. Use
   the same network for the base and the pagers.
-- To upload: set `upload_port` in `platformio.ini` (`pager-<number>.local`, or the IP), set the
+- To upload: set `upload_port` in `platformio.ini` (`poolqueue-pager-<number>.local`, or the IP), set the
   `PAGER_OTA_PASSWORD` environment variable on your computer to `OTA_PASSWORD` from `firmware/include/secrets.h`, choose `pager_s3_ota` or
   `pager_lolin_ota`, Upload. The ring fills blue while it receives, then it restarts.
 
