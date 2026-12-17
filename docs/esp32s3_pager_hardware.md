@@ -159,7 +159,10 @@ Module 3V3 ─┬─ touch sensor (J1)
 - Battery fitted on the BATTERY pads: switch OFF = module off, VBAT 0.0 V; switch ON = runs. Charging from
   USB: battery 3.963 V at rest, 4.013 V once USB was plugged in (charger working; current not measured).
 - Motor: works from GPIO13 PWM.
-- Not yet tested: touch sensor, docking (5 V into the dock connector), charging current, idle current.
+- Idle current on battery (bench-test sketch: CPU at full speed, Wi-Fi off, LEDs dark, readings once a second):
+  **62.9 mA** (meter on the 10 A range between the BATTERY + pad and VBAT, switch off). That is about 6 h on
+  ~350–400 mAh usable; Wi-Fi modes still to measure.
+- Not yet tested: touch sensor, docking (5 V into the dock connector), charging current, current with Wi-Fi.
 
 ## 11. Open items to check on the first boards
 1. LED colour order (done: GRB) and 3.3 V data at a full 4.2 V VDD (worked at 4.07 V).
