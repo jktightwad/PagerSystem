@@ -20,7 +20,7 @@
 // Serial (115200, USB): n<1-15> set pager number, i info, t self test, a fake page, o fake out of
 // range, h help.
 //
-// STATUS: written, not yet compiled or run.
+// STATUS: compiles (pioarduino 55.03.36 / Arduino-ESP32 3.3.6); not yet run on the board.
 
 #include <Arduino.h>
 #include <WiFi.h>

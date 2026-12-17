@@ -1,7 +1,7 @@
 # Pager firmware: ESP32-S3 pager board
 
 Firmware for the custom pager board (`pcb/pager_main`). First field-test version: paging, acknowledge and
-the out-of-range alarm, talking to `base_firmware` over ESP-NOW. **Written, not yet compiled or run.**
+the out-of-range alarm, talking to `base_firmware` over ESP-NOW. **Compiles; not yet run on the board.**
 
 ## Upload
 1. Optional: copy `include/secrets.example.h` to `include/secrets.h` and set `PAGER_LINK_KEY` (the same

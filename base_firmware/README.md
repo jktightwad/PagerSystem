@@ -5,7 +5,7 @@ office Wi-Fi from a list in `secrets.h`, falls back to its own hotspot; sends th
 over ESP-NOW; its page lists the pagers it hears with **Page / Cancel** buttons). Queue, badge
 reader and pager binding come next. Pager side: `pager_s3_firmware/`.
 
-**Status: written, not compiled or tested.**
+**Status: compiles; pager radio not yet tested with pagers.**
 
 ## Secrets
 Same pattern as the Desktop Notifier:

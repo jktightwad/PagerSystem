@@ -9,7 +9,7 @@
 // pager. A page is repeated until the pager reports it (or PAGE_GIVE_UP_MS passes).
 // Queue, badge reader and pager binding come later.
 //
-// STATUS: written, not compiled or tested.
+// STATUS: compiles (C3 SuperMini and LOLIN32 Lite); not yet tested with pagers.
 
 #include <Arduino.h>
 #include <WiFi.h>
