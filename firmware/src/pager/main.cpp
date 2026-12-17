@@ -464,6 +464,30 @@ size_t wifiIdx = 0;
 uint32_t updAt = 0, holdUntil = 0;
 bool otaStarted = false, otaRunning = false;
 String hostName;
+// Once per power-up, after first joining Wi-Fi: an open hotspot named after the pager number and IP
+// (e.g. PoolQueue-Pager3-192-168-1-90) for 3 minutes, so the address can be read from a phone.
+const uint32_t ANNOUNCE_MS = 180000;
+uint32_t announceUntil = 0;
+bool announced = false;
+void stopAnnounce() {
+  if (!announceUntil) return;
+  announceUntil = 0;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  Serial.println("IP hotspot off");
+}
+void startAnnounce() {
+  if (announced) return;
+  announced = true;
+  String ip = WiFi.localIP().toString();
+  ip.replace(".", "-");
+  String ap = "PoolQueue-Pager" + String(pagerNumber) + "-" + ip;
+  if (ap.length() > 32) ap = "PoolQueue-P" + String(pagerNumber) + "-" + ip;   // Wi-Fi names: 32 characters max
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(ap.c_str(), nullptr, WiFi.channel());     // open, on the network's channel; just a name
+  announceUntil = millis() + ANNOUNCE_MS;
+  Serial.printf("Showing the IP as Wi-Fi network \"%s\" for 3 minutes\n", ap.c_str());
+}
 
 bool wifiBusy() { return upd == U_JOINING || upd == U_ONLINE; }
 
@@ -484,6 +508,7 @@ void otaSetup() {
 }
 
 void wifiOff(uint32_t holdMs, const char* why) {
+  stopAnnounce();                                       // the hotspot would pin the channel
   WiFi.disconnect(false, false);
   esp_wifi_set_ps(WIFI_PS_NONE);
   upd = holdMs ? U_HOLD : U_OFF;
@@ -527,6 +552,7 @@ void wifiLoop() {
         Serial.printf("Wi-Fi: %s  IP %s  (%s.local)  channel %d\n", WiFi.SSID().c_str(),
                       WiFi.localIP().toString().c_str(), hostName.c_str(), channel);
         if (!otaStarted) otaSetup();
+        startAnnounce();
         sendStatus();
       } else if (millis() - updAt > 8000) {          // not joined: next network on the next attempt
         wifiIdx++;
@@ -544,6 +570,7 @@ void wifiLoop() {
   }
 #endif
   if (otaStarted && upd == U_ONLINE) ArduinoOTA.handle();
+  if (announceUntil && millis() > announceUntil) stopAnnounce();
 }
 
 // ======================= Serial =======================

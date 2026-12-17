@@ -126,6 +126,34 @@ static uint8_t currentChannel() {
   return ch;
 }
 
+// ======================= IP announcement =======================
+// Once per power-up, after joining Wi-Fi: an open hotspot named after the IP (e.g.
+// PoolQueue-Base-192-168-1-87) for 3 minutes, so the address can be read from any phone's Wi-Fi list.
+static const uint32_t ANNOUNCE_MS = 180000;
+static uint32_t announceUntil = 0;
+static bool announced = false;
+static void radioBegin();
+
+static void announceIp() {
+  if (announced || WiFi.status() != WL_CONNECTED) return;
+  announced = true;
+  String ip = WiFi.localIP().toString();
+  ip.replace(".", "-");
+  String ap = "PoolQueue-Base-" + ip;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(ap.c_str(), nullptr, WiFi.channel());     // open, on the network's channel; just a name
+  announceUntil = millis() + ANNOUNCE_MS;
+  Serial.printf("Showing the IP as Wi-Fi network \"%s\" for 3 minutes\n", ap.c_str());
+}
+static void announceLoop() {
+  if (!announceUntil || millis() < announceUntil) return;
+  announceUntil = 0;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  radioBegin();                                         // re-attach ESP-NOW after the mode change
+  Serial.println("IP hotspot off");
+}
+
 // ======================= Pager radio =======================
 static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static const uint32_t HEARTBEAT_MS = 1000;
@@ -345,6 +373,7 @@ void setup() {
   rxQueue = xQueueCreate(32, sizeof(RxItem));
 
   joinNetwork();
+  announceIp();
   radioBegin();
 
   if (MDNS.begin(BASE_HOSTNAME)) {
@@ -360,6 +389,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  announceLoop();
   handleRx();
   radioLoop();
 

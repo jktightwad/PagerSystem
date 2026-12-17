@@ -21,7 +21,7 @@ status bar (`env:...`), then Build / Upload. From a terminal: `pio run -e pager_
 
 | Environment | Board | What |
 |---|---|---|
-| `base` (default) | LOLIN32 Lite | Base: Wi-Fi, web page with the pagers, Page / Cancel, pager heartbeat |
+| `base_lolin` (default) | LOLIN32 Lite | Base: Wi-Fi, web page with the pagers, Page / Cancel, pager heartbeat |
 | `base_c3` | ESP32-C3 SuperMini | Same, PN5180 on the alternative SPI pins |
 | `pager_s3`, `pager_s3_ota` | ESP32-S3 pager board | Pager: paging, acknowledge, out-of-range alarm, Wi-Fi updates (USB / over Wi-Fi) |
 | `pager_lolin`, `pager_lolin_ota` | LOLIN32 Lite prototype | Same pager firmware on the prototype |

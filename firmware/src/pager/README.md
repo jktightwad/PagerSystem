@@ -22,6 +22,8 @@ Pick the environment in PlatformIO's status bar (or the project tasks list) befo
    network name becomes `pager-3`. `i` shows its status, Wi-Fi and IP.
 
 ## Updates over Wi-Fi
+- After first joining Wi-Fi each power-up, the pager shows its IP as an open Wi-Fi network named
+  **PoolQueue-Pager3-192-168-1-90** (number, then IP with dashes) for 3 minutes.
 - The pager joins Wi-Fi whenever it can (`WIFI_ALWAYS`; set it to 0 in `firmware/include/secrets.h` for docked-only) and
   shows its IP on the base page and in `i`.
 - Once it knows the base's channel it only joins Wi-Fi on that channel. If it joins Wi-Fi but hears no base
