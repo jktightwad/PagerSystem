@@ -16,7 +16,8 @@
 #define FALLBACK_AP_PASS  "change-me-please"
 // Name the base answers to on the network (http://<name>.local where mDNS works)
 #define BASE_HOSTNAME     "poolpager"
-// Web page login (base page; old LOLIN pager page): user ADMIN_USER, password ADMIN_PASSWORD
+// Admin login: only for admin functions on the base page (settings, page all / mute all, firmware upload).
+// The page itself is open to everyone. (The old LOLIN pager firmware also uses it for its whole page.)
 #define ADMIN_USER        "admin"
 #define ADMIN_PASSWORD    "change-me-admin"
 // Salt for hashing badge serial numbers before they are stored (changing it later invalidates badges)

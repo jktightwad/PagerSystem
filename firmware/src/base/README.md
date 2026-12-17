@@ -21,6 +21,8 @@ address. Open `http://<that IP>/` from a PC or phone on the same network.
 - Heartbeat every second on the base's Wi-Fi channel (set by the office access point, or channel 1 on
   the base's own hotspot). Pagers find the channel by themselves.
 - `PAGER_LINK_KEY` (in `firmware/include/secrets.h`, used by the base and the pagers alike) signs the messages.
-- The page asks for the admin login (`admin` / `ADMIN_PASSWORD`) when one is set.
+- The page is open to everyone on the network (queue, registering, paging the next players). Only admin
+  functions (settings, page all / mute all, firmware upload; not built yet) will ask for `ADMIN_USER` /
+  `ADMIN_PASSWORD`.
 - If the office Wi-Fi drops for over a minute, the base rejoins; that blocks the heartbeat for a few
   seconds and can briefly trip the pagers' out-of-range alarm.

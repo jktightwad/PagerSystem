@@ -208,9 +208,14 @@ static void cancelPage(Pager& p) {
 }
 
 // ======================= Web page =======================
-static bool authed() {
+// Everyone uses the page (queue, registering, paging the next players): no login.
+// Only true admin functions (settings, page all / mute all, firmware upload; not built yet) call this.
+#ifndef ADMIN_USER
+#define ADMIN_USER "admin"
+#endif
+[[maybe_unused]] static bool adminAuthed() {
   if (strlen(ADMIN_PASSWORD) == 0) return true;
-  if (server.authenticate("admin", ADMIN_PASSWORD)) return true;
+  if (server.authenticate(ADMIN_USER, ADMIN_PASSWORD)) return true;
   server.requestAuthentication();
   return false;
 }
@@ -254,10 +259,9 @@ static Pager* pagerFromArg() {
   return findPager(mac, false);
 }
 
-static void handleRoot() { if (authed()) server.send_P(200, "text/html", PAGE_HTML); }
+static void handleRoot() { server.send_P(200, "text/html", PAGE_HTML); }
 
 static void handlePagers() {
-  if (!authed()) return;
   String net = apMode ? String(FALLBACK_AP_SSID) + " (own hotspot) · " + WiFi.softAPIP().toString()
                       : WiFi.SSID() + " · " + WiFi.localIP().toString() + " · " + String(WiFi.RSSI()) + " dBm";
   String j = "{\"net\":\"" + net + "\",\"ch\":" + String(currentChannel()) + ",\"up\":" + String(millis() / 1000) + ",\"pagers\":[";
@@ -282,14 +286,12 @@ static void handlePagers() {
 }
 
 static void handlePage() {
-  if (!authed()) return;
   Pager* p = pagerFromArg();
   if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
   startPage(*p);
   server.send(200, "text/plain", "Paging");
 }
 static void handleCancel() {
-  if (!authed()) return;
   Pager* p = pagerFromArg();
   if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
   cancelPage(*p);
