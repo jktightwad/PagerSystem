@@ -67,3 +67,5 @@ LOLIN32 as the base before blaming ESP-NOW.
   93 %); marginal to failing through several walls or outdoors (−88 to −96 dBm, 0–88 %). Both directions read
   within 0.2 dB of each other on average. No same-spot reference from a bare module yet, so this doesn't on its
   own show whether the board weakens the antenna.
+- `results/2026-12_run2_walker_unrecorded.csv`: second home run (walker type not recorded). Shows the same
+  edge-of-range swings (gate 28 % then 0 %, wetbike 11 % then 78 % on back-to-back recordings).

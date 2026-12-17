@@ -271,7 +271,25 @@ white) show separate red/green/blue spots through a thin face.
 | Waiting in the queue | Brief dim **blue** blip every 5 s (proposal) | - |
 | Your turn | **Green** spinning light; faster/brighter after 30 s | Beeps + vibration |
 | Acknowledged (button) | Green changes to **blue**, steady until docked | Chirp |
+| Out of range (proposal): no base contact for ~15 s while off the dock | **Red double blink** every 3 s (distinct from the dock pulse and the charge gauge) | Low double beep + one short buzz when contact is lost; rising chirp when it comes back |
 Demonstrated by `pager_alert_test` (d / u / k / a / s commands).
+- Out-of-range detection (proposal): the base sends a heartbeat every ~2 s; the pager counts it as lost
+  only after ~15 s without one, because range tests showed the link at the edge of range coming and going
+  from one 15 s window to the next. While out of range the pager can't receive a page, so the base also
+  shows "pager N not responding" (test D11) and can skip or hold that person.
+
+## Range extension (ideas, not decided)
+Home range tests with the ESP32-S3 pager board (Dec 2026, `range_test/results/`): solid in the same room and
+through one opening (about −55 to −76 dBm); unreliable through several walls or outdoors (−88 to −96 dBm).
+Readings at the edge swing widely with position, orientation and the hand holding the pager. The office
+has fewer walls, so this may be enough. If not, in order of effort:
+1. **Base placement:** higher and more central; an external antenna on the base (u.FL, see "Radio range").
+2. **A fixed repeater:** a USB-powered ESP32 between the base and the far desks that re-sends ESP-NOW
+   messages both ways. Simple, always powered, no effect on pager battery.
+3. **Pagers relaying for each other (mesh):** ESP-NOW has no built-in mesh, so it would be our own
+   relaying (message IDs, hop limit, de-duplication). Relaying pagers must listen all the time, which costs
+   battery, and pagers move, so routes change. Espressif's ESP-WIFI-MESH exists but runs on the Wi-Fi stack
+   and needs more power and set-up. Most complex option; only if 1 and 2 aren't enough.
 
 ## Pickup detection with pass-through charging
 - Each pager senses 5 V on its **own bottom pogo pins** (divider -> GPIO 34).

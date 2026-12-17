@@ -1,0 +1,11 @@
+spot,seconds,answered_pct,pings,pongs,pager_rssi_avg,pager_rssi_min,base_rssi_avg,base_rssi_min,channel,lr_mode
+Office door,199,96,60,58,-56,-74,-56,-78,1,0
+Shop door,219,76,60,46,-80,-95,-83,-93,1,0
+Wetbike body,258,11,59,7,-89,-94,-93,-96,1,0
+Wetbikes body again,280,78,60,47,-88,-92,-91,-93,1,0
+Gate,303,28,60,17,-82,-93,-86,-94,1,0
+Gate,318,0,60,0,0,0,0,0,1,0
+Gate window,343,6,60,4,-91,-95,-94,-96,1,0
+Pool ladder,394,93,60,56,-77,-93,-81,-93,1,0
+Chicken coop,414,58,60,35,-86,-93,-90,-95,1,0
+Behind coop,442,13,60,8,-89,-96,-94,-99,1,0
