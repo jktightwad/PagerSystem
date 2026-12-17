@@ -17,9 +17,9 @@ Same pattern as the Desktop Notifier:
 
 ## Build
 Open this folder in PlatformIO. Environments:
-- `esp32c3_supermini_alt_spi` (default): SuperMini base, PN5180 MISO 0 /
+- `esp32c3_supermini_alt_spi`: SuperMini base, PN5180 MISO 0 /
   MOSI 1 / SCK 4 / NSS 7 / BUSY 3 / RST 10.
-- `lolin32_lite`: LOLIN32 Lite as the base.
+- `lolin32_lite` (default): LOLIN32 Lite as the base (better antenna than the C3 SuperMini).
 
 The serial monitor shows which network it joined and its IP address. Open
 `http://<that IP>/` from a PC or phone on the same network.
