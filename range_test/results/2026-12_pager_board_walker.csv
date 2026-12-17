@@ -1,0 +1,15 @@
+spot,seconds,answered_pct,pings,pongs,pager_rssi_avg,pager_rssi_min,base_rssi_avg,base_rssi_min,channel,lr_mode
+Office Desk,79,95,60,57,-53,-73,-51,-70,1,0
+Office Doorway,110,93,59,55,-76,-85,-82,-89,1,0
+Inside shop door,141,66,60,40,-90,-93,-94,-99,1,0
+Outside Shop door,170,36,60,22,-90,-93,-94,-97,1,0
+Outside garage door,227,83,60,50,-89,-97,-87,-94,1,0
+Fence gate,264,55,60,33,-95,-98,-94,-97,1,0
+Outside shop window,303,98,60,59,-74,-76,-72,-75,1,0
+Living room,339,80,60,48,-93,-98,-91,-97,1,0
+Kitchen,363,75,60,45,-89,-95,-87,-93,1,0
+Front Door,401,0,60,0,0,0,0,0,1,0
+Pantry,447,6,60,4,-95,-97,-95,-97,1,0
+Sonoras,543,58,60,35,-95,-98,-94,-98,1,0
+Chase,663,45,60,27,-96,-100,-94,-99,1,0
+Chicken coop,790,88,60,53,-88,-97,-86,-96,1,0

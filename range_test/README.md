@@ -60,3 +60,10 @@ cautious side.
 
 The SuperMini has a small onboard antenna. If results are poor, repeat with a
 LOLIN32 as the base before blaming ESP-NOW.
+
+## Results
+- `results/2026-12_pager_board_walker.csv`: pager board (ESP32-S3, `env:s3_pager_board`) as the walker, home
+  trial, channel 1, LR off. Strong in the same room (about −53 dBm, 95 %) and through one opening (about −76 dBm,
+  93 %); marginal to failing through several walls or outdoors (−88 to −96 dBm, 0–88 %). Both directions read
+  within 0.2 dB of each other on average. No same-spot reference from a bare module yet, so this doesn't on its
+  own show whether the board weakens the antenna.
