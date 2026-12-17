@@ -22,6 +22,19 @@ Both sketches must use the same `CHANNEL` and `USE_LR_MODE` values.
 The walker's onboard LED stays lit while the base is answering. The base LED
 flashes once per ping it hears.
 
+## Pager board antenna check (ESP32-S3 board, Dec 2026)
+Goal: see whether the pager board (copper, LEDs, buzzer above the module) weakens the S3 module's antenna.
+- Walker = the **pager board**: open `range_test/range_walker`, select **`env:s3_pager_board`**, Upload.
+  Run it on its battery, switch ON, USB unplugged. **LED1 of the ring** is the status light: **green** while the
+  base answers, **red** when it doesn't. Results page and CSV as below.
+- Base = the same base as before (`env:esp32c3_supermini` or a LOLIN32 Lite), at the same place as the earlier
+  trial, so results compare with the LOLIN32 walker's.
+- Best comparison (A/B): repeat the same spots with a **bare ESP32-S3 SuperMini** (not on a board) as the
+  walker, `env:s3_supermini_bare`. It has no status light: watch the phone page. Same spots, same way of
+  holding it, same base. If the pager board reads within a few dB of the bare module, the board isn't
+  blocking the antenna.
+- Hold the walker the way the pager will be carried (LEDs up), not wrapped in a hand.
+
 ## Procedure
 1. Base at its real location, ideally raised (shelf/wall height).
 2. At each test spot: **stand still ~15 s**, type a spot name, tap **Record**.

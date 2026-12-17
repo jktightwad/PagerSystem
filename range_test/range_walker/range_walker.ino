@@ -15,7 +15,10 @@
 // Pings are broadcast, so there are no automatic retries: the loss figure is
 // the raw worst case. The real system will retry until acknowledged.
 //
-// Requires Arduino-ESP32 core 3.x. Board: "WEMOS LOLIN32 Lite".
+// Requires Arduino-ESP32 core 3.x. Boards (platformio.ini): LOLIN32 Lite, the ESP32-S3 pager board
+// (env:s3_pager_board: LED1 of the ring = status, green while the base answers, red when not) and a
+// bare ESP32-S3 SuperMini (env:s3_supermini_bare, no status light: use the phone page) for an A/B test
+// of the pager board's effect on the antenna.
 // Both units MUST use the same CHANNEL and USE_LR_MODE values.
 //
 // Power it from a LiPo or a USB power bank while walking.
@@ -33,8 +36,13 @@
 
 #define CHANNEL           1     // must match base
 #define USE_LR_MODE       0     // must match base
+#if defined(RING_PIN)
+#include <Adafruit_NeoPixel.h>
+Adafruit_NeoPixel ring(16, RING_PIN, NEO_GRB + NEO_KHZ800);   // GRB confirmed on the pager board
+#elif !defined(NO_STATUS_LED)
 #ifndef LED_PIN
 #define LED_PIN           22    // LOLIN32 Lite onboard LED (believed active LOW; check yours)
+#endif
 #endif
 #define PING_INTERVAL_MS  250
 #define REPORT_MS         5000
@@ -246,12 +254,40 @@ static void handleCsv() {
   server.send(200, "text/csv", c);
 }
 
+// ---------------- Status light ----------------
+// On while the base is answering (pong within the last second)
+
+void statusInit() {
+#if defined(RING_PIN)
+  ring.begin(); ring.clear(); ring.show();
+#elif !defined(NO_STATUS_LED)
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);  // off
+#endif
+}
+
+void statusShow(bool contact) {
+#if defined(RING_PIN)
+  static int last = -1;
+  if ((int)contact == last) return;      // only update on change
+  last = contact;
+  ring.setPixelColor(0, contact ? ring.Color(0, 24, 0) : ring.Color(24, 0, 0));
+  ring.show();
+#elif !defined(NO_STATUS_LED)
+  digitalWrite(LED_PIN, contact ? LOW : HIGH);
+#endif
+}
+
 // ---------------- Main ----------------
 
 void setup() {
   Serial.begin(115200);
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, HIGH);  // off
+#if defined(QUIET_PINS)
+  // pager board: keep the buzzer (GPIO12) and motor (GPIO13) MOSFETs off
+  pinMode(12, OUTPUT); digitalWrite(12, LOW);
+  pinMode(13, OUTPUT); digitalWrite(13, LOW);
+#endif
+  statusInit();
 
   setupRadio();
 
@@ -277,8 +313,7 @@ void loop() {
     winPings++;
   }
 
-  // LED on while the base is answering (pong within the last second)
-  digitalWrite(LED_PIN, (millis() - lastPongMs < 1000) ? LOW : HIGH);
+  statusShow(millis() - lastPongMs < 1000);
 
   if (millis() - lastReport >= REPORT_MS) {
     lastReport = millis();
