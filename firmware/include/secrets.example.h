@@ -1,6 +1,6 @@
-// Settings for the whole pager system: the base (base_firmware) and every pager (pager_s3_firmware).
-// Copy this file to pager_secrets.h (same folder, shared/) and fill it in. One file for everything.
-// pager_secrets.h is excluded from git: never commit real values.
+// Settings for the whole pager system: every firmware in this project reads this one file.
+// Copy it to secrets.h (same folder, firmware/include/) and fill it in.
+// secrets.h is excluded from git: never commit real values.
 #pragma once
 
 // ---- Wi-Fi: the base and the pagers use the same network(s) ----
@@ -16,7 +16,8 @@
 #define FALLBACK_AP_PASS  "change-me-please"
 // Name the base answers to on the network (http://<name>.local where mDNS works)
 #define BASE_HOSTNAME     "poolpager"
-// Base web page login: user "admin", this password
+// Web page login (base page; old LOLIN pager page): user ADMIN_USER, password ADMIN_PASSWORD
+#define ADMIN_USER        "admin"
 #define ADMIN_PASSWORD    "change-me-admin"
 // Salt for hashing badge serial numbers before they are stored (changing it later invalidates badges)
 #define BADGE_HASH_SALT   "replace-with-another-long-random-string"
@@ -30,3 +31,7 @@
 // ---- Pagers ----
 // 1 = stay on Wi-Fi whenever possible (default), 0 = only while docked (saves battery)
 // #define WIFI_ALWAYS 0
+
+// ---- Old test builds only ----
+// alert_test: its network name (OTA upload target <name>.local)
+#define PAGER_HOSTNAME    "pager-1"

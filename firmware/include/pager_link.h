@@ -1,5 +1,5 @@
-// Pager <-> base radio messages (ESP-NOW broadcast), shared by base_firmware and pager_s3_firmware.
-// Both projects include this file (build_flags -I ../shared), so it can't drift apart.
+// Pager <-> base radio messages (ESP-NOW broadcast), shared by the base and pager firmware.
+// Both include this one file, so they can't drift apart.
 //
 // Every message is broadcast and repeated by the sender (ESP-NOW broadcasts get no radio-level
 // acknowledgement); the receiver ignores repeats by (sender boot id, sequence number).

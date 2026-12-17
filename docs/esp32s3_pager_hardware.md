@@ -67,7 +67,7 @@ Module 3V3 ─┬─ touch sensor (J1)
 
 ## 4. LED ring
 - 16 × TUOZHAN **TZ-5050S2RGB-5V-I4-H1** (TZ2812, WS2812-compatible), chained LED1 → LED16.
-- **Colour order: GRB** (WS2812 default), confirmed on the first board with `s3_bench_test`.
+- **Colour order: GRB** (WS2812 default), confirmed on the first board with the `bench_s3` environment.
 - Data is 3.3 V logic from GPIO5 through 330 Ω, with VDD up to 4.2 V. WS2812B accepts that
   (high ≥ 0.7 × VDD = 2.94 V at 4.2 V); the TZ2812 datasheet threshold isn't checked, but the ring ran
   correctly from 3.3 V data at VBAT ≈ 4.07 V on the first board.
@@ -136,7 +136,7 @@ Module 3V3 ─┬─ touch sensor (J1)
 - Pagers are off the dock at most 3–4 hours.
 
 ## 9. Toolchain notes (not tried on this module yet)
-- The existing firmware is `pager_firmware/` (PlatformIO, pioarduino platform = Arduino-ESP32 core
+- The old LOLIN firmware is `firmware/src/old_pager/` (environment `old_pager_lolin`; PlatformIO, pioarduino platform = Arduino-ESP32 core
   3.x, Adafruit NeoPixel, WiFiManager, ElegantOTA) for the **LOLIN32 Lite** prototype. Its pins
   (ring 26, beeper 27, vibe 25, touch 4, dock ADC 34, battery ADC 35, board LED 22) must change to
   the map in §2.
@@ -147,7 +147,7 @@ Module 3V3 ─┬─ touch sensor (J1)
 - USB: native USB on GPIO19/20 (not broken out on the board). If an upload fails, hold BOOT (GPIO0)
   while plugging in.
 
-## 10. First board bench test (Dec 2026, `s3_bench_test`, USB power, no battery)
+## 10. First board bench test (Dec 2026, `bench_s3`, USB power, no battery)
 - Unpowered resistance checks: all as designed (dividers 100 kΩ, pull-downs 100 kΩ, no shorts, D1 and Q3
   the right way round, buzzer coil 15.4 Ω, switch contacts OK).
 - Powered from USB: module 5V 5.05 V, 3V3 3.285 V, no backfeed to the dock contacts (0.003 V), VBAT from

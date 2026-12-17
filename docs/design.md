@@ -78,7 +78,7 @@ turn. Must work without office Wi-Fi. At least 4 pagers; currently planning 8.
 
 ## Badge tap
 - Office fobs are **HID iCLASS, SE enabled** (Flipper Picopass read the CSN).
-- **Confirmed working: PN5180** (`pn5180_csn_test/`) reads the CSN with no
+- **Confirmed working: PN5180** (`pn5180_test_*` environments) reads the CSN with no
   keys, using ACTALL / IDENTIFY / SELECT in ISO 15693 mode with the PN5180's
   hardware CRC disabled. Reply CRC verified in software: CRC-16 (reflected
   poly 0x8408), preset **E012h, not inverted**. Stable across repeated reads.
@@ -95,7 +95,7 @@ turn. Must work without office Wi-Fi. At least 4 pagers; currently planning 8.
     ESP32/Arduino use, higher cost), or OMNIKEY 5427CK on an ESP32-S3 USB host.
 - Name entry always available as a fallback.
 
-## OTA updates (proposed; proof of concept in `ota_test/`)
+## OTA updates (proposed; proof of concept: `ota_base_*` / `ota_pager_lolin` environments)
 - Pager firmware has a version number and reports it to the base over
   ESP-NOW. The base broadcasts the version of the firmware it holds.
 - A pager updates only when **on the dock** (powered), **not in the queue**,
@@ -174,7 +174,7 @@ turn. Must work without office Wi-Fi. At least 4 pagers; currently planning 8.
   pager (time limit to be decided).
 
 ## Pager Wi-Fi and web page (decided for now)
-- Every pager stays on Wi-Fi all the time (`pager_firmware/`): its own web
+- Every pager stays on Wi-Fi all the time (`old_pager_lolin`; the S3 pager firmware is `pager_s3`): its own web
   page for status, tests, demo mode and admin, and OTA updates.
 - Reason: Wi-Fi is also the planned **fallback link** to the base when
   ESP-NOW range isn't enough (interference, too many walls). Pagers and the
@@ -272,14 +272,14 @@ white) show separate red/green/blue spots through a thin face.
 | Your turn | **Green** spinning light; faster/brighter after 30 s | Beeps + vibration |
 | Acknowledged (button) | Green changes to **blue**, steady until docked | Chirp |
 | Out of range (proposal): no base contact for ~15 s while off the dock | **Red double blink** every 3 s (distinct from the dock pulse and the charge gauge) | Low double beep + one short buzz when contact is lost; rising chirp when it comes back |
-Demonstrated by `pager_alert_test` (d / u / k / a / s commands).
+Demonstrated by the `alert_test_lolin` environment (d / u / k / a / s commands).
 - Out-of-range detection (proposal): the base sends a heartbeat every ~2 s; the pager counts it as lost
   only after ~15 s without one, because range tests showed the link at the edge of range coming and going
   from one 15 s window to the next. While out of range the pager can't receive a page, so the base also
   shows "pager N not responding" (test D11) and can skip or hold that person.
 
 ## Range extension (ideas, not decided)
-Home range tests with the ESP32-S3 pager board (Dec 2026, `range_test/results/`): solid in the same room and
+Home range tests with the ESP32-S3 pager board (Dec 2026, `docs/range_results/`): solid in the same room and
 through one opening (about −55 to −76 dBm); unreliable through several walls or outdoors (−88 to −96 dBm).
 Readings at the edge swing widely with position, orientation and the hand holding the pager. The office
 has fewer walls, so this may be enough. If not, in order of effort:
@@ -342,7 +342,7 @@ no code copied.
 ## Open questions
 - **Deferred (layout pass later):** touch sensor placement, electronics
   layout on the chassis, final body depth (`body_h`), final dimensions.
-- Office range test (see `range_test/`); home POC trial done.
+- Office range test (`range_base_*` / `range_walker_*` environments); home POC trial done.
 - Badge reader: **PN5180 chosen** (CSN read confirmed); range and panel
   thickness still to test.
 - Base display size: 2.8" vs 3.5" CYD for the keyboard.

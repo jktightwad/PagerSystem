@@ -4,10 +4,10 @@ PlatformIO project for the LOLIN32 Lite pager. **Written, not yet compiled or
 tested.** `pager_alert_test/` stays as the bench test sketch.
 
 ## First upload (USB)
-1. Copy `include/secrets.example.h` to `include/secrets.h` and fill it in
+1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill it in
    (Wi-Fi networks, web page login, OTA password). Optional: without it the
    pager opens the setup hotspot and its page has no password.
-2. Upload the `lolin32_lite` environment over USB. This firmware uses its own
+2. Upload the `old_pager_lolin` environment over USB. This firmware uses its own
    partition table (OTA + a small LittleFS area), so the first upload replaces
    whatever layout was on the board.
 
@@ -65,10 +65,10 @@ modes); only the self test isn't interrupted.
 - Login: `ADMIN_USER` / `ADMIN_PASSWORD` from `secrets.h`.
 
 ## Later uploads over Wi-Fi
-- Browser: `http://<ip>/update`, upload `.pio/build/lolin32_lite/firmware.bin`.
+- Browser: `http://<ip>/update`, upload `.pio/build/old_pager_lolin/firmware.bin`.
 - PlatformIO: set `upload_port` in `platformio.ini` to the pager's IP, set the
   `PAGER_OTA_PASSWORD` environment variable, then
-  `pio run -e lolin32_lite_ota -t upload`.
+  `pio run -e old_pager_lolin_ota -t upload`.
 
 Pins: `docs/pager_wiring.md` (ring 26, buzzer 27, motor 25, touch 4,
 dock 34, battery 35).

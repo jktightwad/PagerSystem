@@ -4,7 +4,7 @@
 // hotspot (FALLBACK_AP_SSID). Serves the pager page at http://<ip>/ (and http://<BASE_HOSTNAME>.local
 // where the network allows mDNS).
 //
-// Pager radio (ESP-NOW, messages in shared/pager_link.h): a heartbeat every second on the base's
+// Pager radio (ESP-NOW, messages in firmware/include/pager_link.h): a heartbeat every second on the base's
 // Wi-Fi channel, so pagers know they're in range; a list of the pagers it hears; Page / Cancel per
 // pager. A page is repeated until the pager reports it (or PAGE_GIVE_UP_MS passes).
 // Queue, badge reader and pager binding come later.
@@ -20,13 +20,11 @@
 #include <esp_random.h>
 #include "pager_link.h"
 
-// Settings for the whole system: shared/pager_secrets.h (copy shared/pager_secrets.example.h)
-#if __has_include("pager_secrets.h")
-#include "pager_secrets.h"
-#elif __has_include("secrets.h")
-#include "secrets.h"                                    // older per-project file, still accepted
+// Settings for the whole system: firmware/include/secrets.h (copy firmware/include/secrets.example.h)
+#if __has_include("secrets.h")
+#include "secrets.h"
 #else
-#error "Missing shared/pager_secrets.h: copy shared/pager_secrets.example.h to shared/pager_secrets.h and fill it in"
+#error "Missing firmware/include/secrets.h: copy firmware/include/secrets.example.h to secrets.h and fill it in"
 #endif
 #ifndef PAGER_LINK_KEY
 #define PAGER_LINK_KEY "pool-pager-test-key-change-me"

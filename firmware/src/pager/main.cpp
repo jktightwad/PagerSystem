@@ -8,7 +8,7 @@
 //
 // Radio: ESP-NOW to the base. The base broadcasts a heartbeat every second; the pager finds the base's
 // channel by itself (scans channels 1-13) and reports its status. Wi-Fi (updates) as described below.
-// Messages: shared/pager_link.h. Hardware: docs/esp32s3_pager_hardware.md.
+// Messages: firmware/include/pager_link.h. Hardware: docs/esp32s3_pager_hardware.md.
 //
 // Behaviour (lights use only pure red / green / blue, docs/design.md):
 //   On the dock      faint red: slow pulse while charging, steady when full
@@ -38,14 +38,12 @@
 #include <Adafruit_NeoPixel.h>
 #include "pager_link.h"
 
-// Settings for the whole system: shared/pager_secrets.h (copy shared/pager_secrets.example.h)
-#if __has_include("pager_secrets.h")
-#include "pager_secrets.h"
-#elif __has_include("secrets.h")
-#include "secrets.h"                                    // older per-project file, still accepted
+// Settings for the whole system: firmware/include/secrets.h (copy firmware/include/secrets.example.h)
+#if __has_include("secrets.h")
+#include "secrets.h"
 #endif
 #ifndef PAGER_LINK_KEY
-#warning "No shared/pager_secrets.h: using the built-in test key (must match the base) and no Wi-Fi"
+#warning "No firmware/include/secrets.h: using the built-in test key (must match the base) and no Wi-Fi"
 #define PAGER_LINK_KEY "pool-pager-test-key-change-me"
 #endif
 

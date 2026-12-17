@@ -3,17 +3,17 @@
 **Status: written but not yet compiled or tested.**
 
 - **Base** (`range_base/`): stays where the real base will go. Currently the
-  ESP32-C3 SuperMini (`env:esp32c3_supermini`), powered by a USB charger.
-- **Walker** (`range_test/range_walker/`): a LOLIN32 Lite (`env:lolin32_lite`)
+  ESP32-C3 SuperMini (environment `range_base_c3`) or a LOLIN32 Lite (`range_base_lolin`), powered by a USB charger.
+- **Walker**: a LOLIN32 Lite (environment `range_walker_lolin`)
   carried around, powered by a LiPo or USB power bank. **No laptop needed**:
   it runs its own Wi-Fi hotspot with a live results page for your phone.
 
 Both sketches must use the same `CHANNEL` and `USE_LR_MODE` values.
 
 ## Setup
-1. Open `range_test/range_base` in PlatformIO, select `env:esp32c3_supermini`,
+1. In PlatformIO select `range_base_c3` (or `range_base_lolin`),
    Clean, Upload.
-2. Open `range_test/range_walker`, select `env:lolin32_lite`, Clean, Upload.
+2. Select `range_walker_lolin`, Clean, Upload.
 3. Power both. On your phone, join Wi-Fi **PoolPager-Range** (password
    **pooltable**) and open **http://192.168.4.1**. Your phone may warn that
    the network has no internet; stay connected anyway.
@@ -24,13 +24,13 @@ flashes once per ping it hears.
 
 ## Pager board antenna check (ESP32-S3 board, Dec 2026)
 Goal: see whether the pager board (copper, LEDs, buzzer above the module) weakens the S3 module's antenna.
-- Walker = the **pager board**: open `range_test/range_walker`, select **`env:s3_pager_board`**, Upload.
+- Walker = the **pager board**: select the **`range_walker_s3_pager`** environment, Upload.
   Run it on its battery, switch ON, USB unplugged. **LED1 of the ring** is the status light: **green** while the
   base answers, **red** when it doesn't. Results page and CSV as below.
-- Base = the same base as before (`env:esp32c3_supermini` or a LOLIN32 Lite), at the same place as the earlier
+- Base = the same base as before (`range_base_c3` or `range_base_lolin`), at the same place as the earlier
   trial, so results compare with the LOLIN32 walker's.
 - Best comparison (A/B): repeat the same spots with a **bare ESP32-S3 SuperMini** (not on a board) as the
-  walker, `env:s3_supermini_bare`. It has no status light: watch the phone page. Same spots, same way of
+  walker, environment `range_walker_s3_bare`. It has no status light: watch the phone page. Same spots, same way of
   holding it, same base. If the pager board reads within a few dB of the bare module, the board isn't
   blocking the antenna.
 - Hold the walker the way the pager will be carried (LEDs up), not wrapped in a hand.
@@ -62,10 +62,10 @@ The SuperMini has a small onboard antenna. If results are poor, repeat with a
 LOLIN32 as the base before blaming ESP-NOW.
 
 ## Results
-- `results/2026-12_pager_board_walker.csv`: pager board (ESP32-S3, `env:s3_pager_board`) as the walker, home
+- `docs/range_results/2026-12_pager_board_walker.csv`: pager board (ESP32-S3, `range_walker_s3_pager`) as the walker, home
   trial, channel 1, LR off. Strong in the same room (about −53 dBm, 95 %) and through one opening (about −76 dBm,
   93 %); marginal to failing through several walls or outdoors (−88 to −96 dBm, 0–88 %). Both directions read
   within 0.2 dB of each other on average. No same-spot reference from a bare module yet, so this doesn't on its
   own show whether the board weakens the antenna.
-- `results/2026-12_run2_walker_unrecorded.csv`: second home run (walker type not recorded). Shows the same
+- `docs/range_results/2026-12_run2_walker_unrecorded.csv`: second home run (walker type not recorded). Shows the same
   edge-of-range swings (gate 28 % then 0 %, wetbike 11 % then 78 % on back-to-back recordings).

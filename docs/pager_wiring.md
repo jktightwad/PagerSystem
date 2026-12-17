@@ -17,7 +17,7 @@ touch module OUT --> GPIO 4
 ```
 - No boost board and no P-MOSFET. The LED ring and the buzzer run from the
   switched battery (VBAT rail, 3.0-4.2 V); the motor runs from the LOLIN32's 3.3 V.
-  Stripboard: `proto/stripboard.png`, LOLIN wires: `proto/lolin_wiring.png`.
+  Stripboard: `docs/prototype/stripboard.png`, LOLIN wires: `docs/prototype/lolin_wiring.png`.
 - **Regulator load:** only the ESP32, the motor and the touch module are on the
   3V3 regulator now; the ring and buzzer draw from the battery directly.
 - **Motor on 3.3 V:** `VIBE_STRENGTH 230` in the firmware assumes 3.3 V. If the
@@ -41,7 +41,7 @@ below were chosen to avoid ESP32 strapping pins (0, 2, 5, 12, 15) and to keep
 analog inputs on ADC1 (GPIO 32-39), because ADC2 can't be used while the radio
 is on.
 
-## Pin map (matches `pager_alert_test.ino`)
+## Pin map (matches `firmware/src/alert_test`)
 
 | Function | LOLIN32 pin | Parts |
 |---|---|---|
@@ -183,4 +183,4 @@ library's own suggested wiring); move it if boot problems appear.
 - On the ESP32-C3 SuperMini, **using GPIO 5 as MISO didn't work** in this
   setup (replies read as zeros), although the pin works for other uses; the
   cause wasn't established. Moving MISO to GPIO 0 and MOSI to GPIO 1 fixed it
-  (`env:esp32c3_supermini_alt_spi` in `pn5180_csn_test/platformio.ini`).
+  (environment `pn5180_test_c3_alt_spi`).

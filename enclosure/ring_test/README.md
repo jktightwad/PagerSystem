@@ -31,7 +31,7 @@ Bolt length = ring PCB + spacer + base (2.4 mm) + nut (~1.6 mm).
    LEDs face **up**.
 3. Feed the 3 wires (DI, 5V, GND) through the base cable hole.
 4. Drop the cup over the base; the wall notch can line up with the cable.
-5. Run `pager_alert_test` (`t`, then `a`) and compare gaps.
+5. Run the `alert_test_lolin` environment (`t`, then `a`) and compare gaps.
 
 ## Notes
 - Ring holes are ~2.0 mm; an M2 bolt (1.9 mm measured) just passes.
