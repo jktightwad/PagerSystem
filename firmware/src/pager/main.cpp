@@ -48,7 +48,7 @@
 #endif
 
 #define FW_MAJOR 0
-#define FW_MINOR 4
+#define FW_MINOR 5
 
 #if defined(BOARD_LOLIN)
 // ---- Pins: LOLIN32 Lite prototype (docs/pager_wiring.md) ----
@@ -153,7 +153,8 @@ void quiet() { buzz(0); motor(false); }
 // ======================= Radio =======================
 struct RxItem { plink::Msg m; uint8_t src[6]; int8_t rssi; };
 QueueHandle_t rxQueue;
-uint8_t channel = 1;
+uint8_t channel = 1;            // the radio's channel right now
+uint8_t baseChannel = 1;        // the base's channel, as the base reports it in its heartbeat
 uint8_t baseMac[6] = {0};
 bool everLinked = false;
 uint32_t lastHeartbeatMs = 0;
@@ -180,7 +181,7 @@ void radioBegin() {
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   esp_wifi_set_ps(WIFI_PS_NONE);        // keep listening (power saving can miss broadcasts)
-  channel = prefs.getUChar("ch", 1);
+  baseChannel = channel = prefs.getUChar("ch", 1);
   setChannel(channel);
   if (esp_now_init() != ESP_OK) Serial.println("ESP-NOW init failed");
   esp_now_register_recv_cb(onRecv);
@@ -278,9 +279,15 @@ void handleRx() {
       if (hbStreak < 255) hbStreak++;
       lastHeartbeatMs = millis();
       lastHbRssi = it.rssi;
-      if (!everLinked) { Serial.printf("Base found on channel %d (%d dBm)\n", channel, it.rssi); connectFxStart = millis(); }
+      // Use the channel the base says it's on: channels overlap, so close to the base its heartbeat can
+      // also be heard while listening on a neighbouring channel
+      uint8_t bc = (m.channel >= 1 && m.channel <= 13) ? m.channel : channel;
+      if (bc != baseChannel && everLinked) Serial.printf("Base is on channel %d\n", bc);
+      baseChannel = bc;
+      if (!wifiBusy() && channel != baseChannel) setChannel(baseChannel);
+      if (!everLinked) { Serial.printf("Base found: channel %d (%d dBm)\n", baseChannel, it.rssi); connectFxStart = millis(); }
       everLinked = true;
-      if (prefs.getUChar("ch", 0) != channel) prefs.putUChar("ch", channel);
+      if (prefs.getUChar("ch", 0) != baseChannel) prefs.putUChar("ch", baseChannel);
       if (!wasUp) sendStatus();
       continue;
     }
@@ -557,7 +564,7 @@ void wifiLoop() {
       const WifiCred& n = WIFI_LIST[wifiIdx % WIFI_COUNT];
       if (everLinked && !wifiFirst) {
         // off the dock: look for the network on the base's channel ONLY (the radio never leaves it)
-        WiFi.scanNetworks(true, false, false, 300, channel);
+        WiFi.scanNetworks(true, false, false, 300, baseChannel);
         upd = U_SCANNING; updAt = millis();
         break;
       }
@@ -572,20 +579,20 @@ void wifiLoop() {
       const WifiCred& n = WIFI_LIST[wifiIdx % WIFI_COUNT];
       int best = -1;
       for (int i = 0; i < found; i++)
-        if (WiFi.SSID(i) == n.ssid && WiFi.channel(i) == channel && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
+        if (WiFi.SSID(i) == n.ssid && WiFi.channel(i) == baseChannel && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
       if (best < 0) {
         WiFi.scanDelete();
         wifiIdx++;
-        Serial.printf("Wi-Fi \"%s\" isn't on the base's channel %d here\n", n.ssid, channel);
+        Serial.printf("Wi-Fi \"%s\" isn't on the base's channel %d here\n", n.ssid, baseChannel);
         wifiOff(WIFI_MISMATCH_HOLD_MS, "no network on the base's channel (retry in 10 min, or at once on the dock)");
-        setChannel(channel);
+        setChannel(baseChannel);
         break;
       }
       uint8_t bssid[6];
       memcpy(bssid, WiFi.BSSID(best), 6);
       WiFi.scanDelete();
-      Serial.printf("Joining Wi-Fi \"%s\" on the base's channel %d\n", n.ssid, channel);
-      WiFi.begin(n.ssid, n.pass, channel, bssid);               // that access point, no scanning
+      Serial.printf("Joining Wi-Fi \"%s\" on the base's channel %d\n", n.ssid, baseChannel);
+      WiFi.begin(n.ssid, n.pass, baseChannel, bssid);               // that access point, no scanning
       upd = U_JOINING; updAt = millis();
       break;
     }
@@ -593,14 +600,14 @@ void wifiLoop() {
       if (WiFi.status() == WL_CONNECTED) {
         uint8_t apCh = WiFi.channel();
         // base heard recently on another channel: this network can't be used with it
-        if (!wifiFirst && everLinked && millis() - lastHeartbeatMs < 30000 && apCh != channel) {
-          Serial.printf("Network is on channel %d, base on %d\n", apCh, channel);
+        if (!wifiFirst && everLinked && millis() - lastHeartbeatMs < 30000 && apCh != baseChannel) {
+          Serial.printf("Network is on channel %d, base on %d\n", apCh, baseChannel);
           wifiOff(WIFI_MISMATCH_HOLD_MS, "network and base on different channels (retry in 10 min)");
-          setChannel(channel);
+          setChannel(baseChannel);
           break;
         }
-        if (everLinked && apCh != channel)
-          Serial.printf("Charging: staying on Wi-Fi (channel %d) for updates; the base (channel %d) can't hear this pager until it's lifted\n", apCh, channel);
+        if (everLinked && apCh != baseChannel)
+          Serial.printf("Charging: staying on Wi-Fi (channel %d) for updates; the base (channel %d) can't hear this pager until it's lifted\n", apCh, baseChannel);
         upd = U_ONLINE; updAt = millis();
         WiFi.setSleep(false);
         channel = apCh;
@@ -612,7 +619,7 @@ void wifiLoop() {
       } else if (millis() - updAt > 8000) {          // not joined: next network on the next attempt
         wifiIdx++;
         wifiOff(WIFI_HOLD_MS, "network not joined (next try in 1 min)");
-        setChannel(channel);
+        setChannel(baseChannel);
       }
       break;
     case U_ONLINE: {
