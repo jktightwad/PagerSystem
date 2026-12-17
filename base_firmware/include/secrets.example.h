@@ -25,7 +25,7 @@
 
 // Shared key that signs every pager <-> base message (any long random text,
 // identical on the base and every pager)
-#define PAGER_LINK_KEY    "replace-with-32-or-more-random-characters"
+#define PAGER_LINK_KEY    "pool-pager-test-key-change-me"   // change it, and use the same text in pager_s3_firmware secrets.h
 
 // Salt for hashing badge serial numbers before they are stored (any long
 // random text; changing it later invalidates registered badges)

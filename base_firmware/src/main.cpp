@@ -1,10 +1,13 @@
-// Pool pager BASE firmware - step 1: network
+// Pool pager BASE firmware - step 2: network + pager radio (field-test version)
 //
-// Joins the strongest Wi-Fi network listed in secrets.h; if none is in range
-// it starts its own hotspot (FALLBACK_AP_SSID) so it can still be reached.
-// Serves a status page at http://<ip>/ (and http://<BASE_HOSTNAME>.local
-// where the network allows mDNS). Queue, badge reader and pager radio come
-// in the next steps.
+// Joins the strongest Wi-Fi network listed in secrets.h; if none is in range it starts its own
+// hotspot (FALLBACK_AP_SSID). Serves the pager page at http://<ip>/ (and http://<BASE_HOSTNAME>.local
+// where the network allows mDNS).
+//
+// Pager radio (ESP-NOW, messages in shared/pager_link.h): a heartbeat every second on the base's
+// Wi-Fi channel, so pagers know they're in range; a list of the pagers it hears; Page / Cancel per
+// pager. A page is repeated until the pager reports it (or PAGE_GIVE_UP_MS passes).
+// Queue, badge reader and pager binding come later.
 //
 // STATUS: written, not compiled or tested.
 
@@ -12,11 +15,18 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <esp_random.h>
+#include "pager_link.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
 #error "Missing include/secrets.h: copy include/secrets.example.h to include/secrets.h and fill it in"
+#endif
+#ifndef PAGER_LINK_KEY
+#define PAGER_LINK_KEY "pool-pager-test-key-change-me"
 #endif
 
 struct WifiCred { const char *ssid; const char *pass; };
@@ -26,6 +36,7 @@ static const size_t WIFI_COUNT = sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]);
 static WebServer server(80);
 static bool apMode = false;
 
+// ======================= Wi-Fi =======================
 // Scan, then try the listed networks that are in range, strongest first
 static bool connectWifi() {
   WiFi.mode(WIFI_STA);
@@ -43,8 +54,7 @@ static bool connectWifi() {
     if (best > -1000) cand[n++] = {i, best};
   }
   WiFi.scanDelete();
-  // strongest first
-  for (size_t a = 0; a < n; a++)
+  for (size_t a = 0; a < n; a++)                       // strongest first
     for (size_t b = a + 1; b < n; b++)
       if (cand[b].rssi > cand[a].rssi) { Candidate t = cand[a]; cand[a] = cand[b]; cand[b] = t; }
 
@@ -72,45 +82,263 @@ static void startHotspot() {
                 FALLBACK_AP_SSID, WiFi.softAPIP().toString().c_str());
 }
 
-static void handleRoot() {
-  String ip = apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
-  String page =
-    "<!doctype html><meta name=viewport content='width=device-width'>"
-    "<title>Pool pager</title><h2>Pool pager base</h2>"
-    "<p>Network: " + String(apMode ? FALLBACK_AP_SSID " (own hotspot)" : WiFi.SSID().c_str()) +
-    "<br>IP: " + ip +
-    (apMode ? String("") : "<br>Signal: " + String(WiFi.RSSI()) + " dBm<br>Channel: " + String(WiFi.channel())) +
-    "<br>Up: " + String(millis() / 1000) + " s</p>"
-    "<p>Queue and pagers: coming in the next step.</p>";
-  server.send(200, "text/html", page);
+static uint8_t currentChannel() {
+  uint8_t ch = 1; wifi_second_chan_t sc;
+  esp_wifi_get_channel(&ch, &sc);
+  return ch;
 }
 
+// ======================= Pager radio =======================
+static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static const uint32_t HEARTBEAT_MS = 1000;
+static const uint32_t PAGE_REPEAT_MS = 400;
+static const uint32_t PAGE_GIVE_UP_MS = 120000;
+static const uint32_t CANCEL_FOR_MS = 3000;
+static const uint32_t PAGER_STALE_MS = 15000;          // matches the pager's out-of-range threshold
+
+struct RxItem { plink::Msg m; uint8_t src[6]; int8_t rssi; };
+static QueueHandle_t rxQueue;
+static uint32_t bootId, txSeq = 0;
+static uint16_t nextPageId;
+static plink::ReplayFilter<24> replay;
+
+struct Pager {
+  bool used = false;
+  uint8_t mac[6];
+  uint8_t number = 0, state = 0, fwMajor = 0, fwMinor = 0;
+  bool docked = false;
+  uint16_t battMv = 0, reportedPage = 0;
+  int8_t rssiAtPager = 0, rssiAtBase = 0;
+  uint32_t lastSeen = 0;
+  // paging
+  uint16_t pageId = 0;
+  bool paging = false, delivered = false, acked = false, gaveUp = false;
+  uint32_t pageStart = 0, lastSend = 0, cancelUntil = 0, lastCancelSend = 0;
+};
+static const int MAX_PAGERS = 20;                      // ESP-NOW directly addressed device limit (design.md)
+static Pager pagers[MAX_PAGERS];
+
+static Pager* findPager(const uint8_t mac[6], bool create) {
+  for (auto& p : pagers) if (p.used && memcmp(p.mac, mac, 6) == 0) return &p;
+  if (!create) return nullptr;
+  for (auto& p : pagers) if (!p.used) { p = Pager(); p.used = true; memcpy(p.mac, mac, 6); return &p; }
+  return nullptr;
+}
+
+static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
+  if (len != sizeof(plink::Msg)) return;
+  RxItem it;
+  memcpy(&it.m, data, sizeof(plink::Msg));
+  memcpy(it.src, info->src_addr, 6);
+  it.rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
+  xQueueSend(rxQueue, &it, 0);
+}
+
+static void radioBegin() {
+  esp_now_deinit();
+  WiFi.setSleep(false);                                // the base listens all the time
+  if (esp_now_init() != ESP_OK) { Serial.println("ESP-NOW init failed"); return; }
+  esp_now_register_recv_cb(onRecv);
+  esp_now_peer_info_t p = {};
+  memcpy(p.peer_addr, BROADCAST, 6);
+  p.channel = 0;                                       // the current channel
+  p.ifidx = apMode ? WIFI_IF_AP : WIFI_IF_STA;
+  esp_now_add_peer(&p);
+  Serial.printf("Pager radio on channel %d\n", currentChannel());
+}
+
+static void sendMsg(uint8_t type, const uint8_t* target, uint16_t pageId) {
+  plink::Msg m = {};
+  m.magic = plink::MAGIC; m.type = type;
+  if (target) memcpy(m.target, target, 6);
+  m.boot = bootId; m.seq = ++txSeq; m.pageId = pageId;
+  m.channel = currentChannel();
+  plink::seal(m, PAGER_LINK_KEY);
+  esp_now_send(BROADCAST, (const uint8_t*)&m, sizeof(m));
+}
+
+static void handleRx() {
+  RxItem it;
+  while (xQueueReceive(rxQueue, &it, 0) == pdTRUE) {
+    plink::Msg& m = it.m;
+    if (!plink::verify(m, PAGER_LINK_KEY) || m.type != plink::STATUS) continue;
+    if (!replay.fresh(it.src, m.boot, m.seq)) continue;
+    Pager* p = findPager(it.src, true);
+    if (!p) continue;
+    bool isNew = p->lastSeen == 0;
+    p->number = m.number; p->state = m.state; p->docked = m.docked; p->battMv = m.battMv;
+    p->rssiAtPager = m.rssi; p->rssiAtBase = it.rssi; p->reportedPage = m.pageId;
+    p->fwMajor = m.fwMajor; p->fwMinor = m.fwMinor; p->lastSeen = millis();
+    if (isNew) Serial.printf("Pager %s (#%u) found, %d dBm\n", plink::macStr(p->mac).c_str(), p->number, it.rssi);
+    if (p->paging && m.pageId == p->pageId) {
+      if (m.state == plink::ST_ALERT || m.state == plink::ST_ACKED) p->delivered = true;
+      if (m.state == plink::ST_ACKED) p->acked = true;
+      if (p->delivered && (m.state == plink::ST_DOCKED || m.state == plink::ST_IDLE)) p->paging = false;   // docked / done
+    }
+  }
+}
+
+static void radioLoop() {
+  static uint32_t lastHb = 0;
+  uint32_t now = millis();
+  if (now - lastHb >= HEARTBEAT_MS) { lastHb = now; sendMsg(plink::HEARTBEAT, nullptr, 0); }
+  for (auto& p : pagers) {
+    if (!p.used) continue;
+    if (p.paging && !p.delivered && now - p.lastSend >= PAGE_REPEAT_MS) {
+      if (now - p.pageStart > PAGE_GIVE_UP_MS) { p.paging = false; p.gaveUp = true; Serial.printf("Page to #%u not delivered\n", p.number); }
+      else { p.lastSend = now; sendMsg(plink::PAGE, p.mac, p.pageId); }
+    }
+    if (p.cancelUntil && now < p.cancelUntil && now - p.lastCancelSend >= 300) { p.lastCancelSend = now; sendMsg(plink::CANCEL, p.mac, p.pageId); }
+    else if (p.cancelUntil && now >= p.cancelUntil) p.cancelUntil = 0;
+  }
+}
+
+static void startPage(Pager& p) {
+  p.pageId = nextPageId++; if (nextPageId == 0) nextPageId = 1;
+  p.paging = true; p.delivered = p.acked = p.gaveUp = false;
+  p.pageStart = millis(); p.lastSend = 0; p.cancelUntil = 0;
+  Serial.printf("Paging #%u (page %u)\n", p.number, p.pageId);
+}
+static void cancelPage(Pager& p) {
+  p.paging = false;
+  p.cancelUntil = millis() + CANCEL_FOR_MS; p.lastCancelSend = 0;
+  Serial.printf("Cancel page to #%u\n", p.number);
+}
+
+// ======================= Web page =======================
+static bool authed() {
+  if (strlen(ADMIN_PASSWORD) == 0) return true;
+  if (server.authenticate("admin", ADMIN_PASSWORD)) return true;
+  server.requestAuthentication();
+  return false;
+}
+
+static const char PAGE_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pool pager base</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--muted:#6b7280;--line:#e3e6ea;--acc:#1f6feb;--ok:#1a7f37;--bad:#cf222e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--ink:#e6e8eb;--muted:#9aa3ad;--line:#2a2f37;--acc:#4c8dff;--ok:#3fb950;--bad:#f85149}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:16px}h1{font-size:20px;margin:4px 0 4px}
+.muted{color:var(--muted);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:13px}button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}.ok{color:var(--ok)}.bad{color:var(--bad);font-weight:600}
+</style></head><body><main>
+<h1>Pool pager base</h1><div class="muted" id="net">-</div>
+<div class="card"><table><thead><tr><th>Pager</th><th>State</th><th>Page</th><th>Signal (base / pager)</th><th>Battery</th><th>Last heard</th><th></th></tr></thead>
+<tbody id="rows"><tr><td colspan="7" class="muted">No pagers heard yet</td></tr></tbody></table></div>
+<div class="muted">Pagers appear here as soon as the base hears them. "Page" repeats until the pager confirms it got it.</div>
+<script>
+async function act(a,mac){await fetch('/api/'+a+'?mac='+mac,{method:'POST'});load()}
+async function load(){
+ try{const r=await fetch('/api/pagers');const j=await r.json();
+ document.getElementById('net').textContent=j.net+' · channel '+j.ch+' · up '+j.up+' s';
+ const rows=j.pagers.map(p=>{const stale=p.ago>15;
+  const st=stale?'<span class="bad">not heard</span>':(p.state=='out of range'?'<span class="bad">out of range</span>':p.state+(p.docked?' (docked)':''));
+  return '<tr><td><b>'+(p.num?('#'+p.num):'(no number)')+'</b> <span class="muted">'+p.mac.slice(-5)+' fw '+p.fw+'</span></td><td>'+st+'</td><td>'+p.page+'</td>'+
+  '<td>'+p.rb+' / '+p.rp+' dBm</td><td>'+(p.mv/1000).toFixed(2)+' V</td><td>'+p.ago+' s</td>'+
+  '<td><button onclick="act(\'page\',\''+p.mac+'\')">Page</button> <button onclick="act(\'cancel\',\''+p.mac+'\')">Cancel</button></td></tr>'}).join('');
+ document.getElementById('rows').innerHTML=rows||'<tr><td colspan="7" class="muted">No pagers heard yet</td></tr>';
+ }catch(e){}
+}
+load();setInterval(load,1000);
+</script></main></body></html>)HTML";
+
+static Pager* pagerFromArg() {
+  String s = server.arg("mac");
+  uint8_t mac[6];
+  if (sscanf(s.c_str(), "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5]) != 6) return nullptr;
+  return findPager(mac, false);
+}
+
+static void handleRoot() { if (authed()) server.send_P(200, "text/html", PAGE_HTML); }
+
+static void handlePagers() {
+  if (!authed()) return;
+  String net = apMode ? String(FALLBACK_AP_SSID) + " (own hotspot) · " + WiFi.softAPIP().toString()
+                      : WiFi.SSID() + " · " + WiFi.localIP().toString() + " · " + String(WiFi.RSSI()) + " dBm";
+  String j = "{\"net\":\"" + net + "\",\"ch\":" + String(currentChannel()) + ",\"up\":" + String(millis() / 1000) + ",\"pagers\":[";
+  bool first = true;
+  // sorted by pager number (unnumbered last)
+  for (int num = 1; num <= 16; num++) {
+    for (auto& p : pagers) {
+      if (!p.used || (num <= 15 ? p.number != num : p.number != 0)) continue;
+      String page = p.paging ? (p.acked ? "acknowledged" : p.delivered ? "delivered" : "sending...")
+                             : (p.gaveUp ? "NOT delivered" : (p.acked ? "acknowledged" : "-"));
+      if (!first) j += ",";
+      first = false;
+      j += "{\"mac\":\"" + plink::macStr(p.mac) + "\",\"num\":" + String(p.number) + ",\"state\":\"" + plink::stateName(p.state) +
+           "\",\"docked\":" + String(p.docked ? "true" : "false") + ",\"page\":\"" + page + "\",\"rb\":" + String(p.rssiAtBase) +
+           ",\"rp\":" + String(p.rssiAtPager) + ",\"mv\":" + String(p.battMv) + ",\"ago\":" + String((millis() - p.lastSeen) / 1000) +
+           ",\"fw\":\"" + String(p.fwMajor) + "." + String(p.fwMinor) + "\"}";
+    }
+  }
+  j += "]}";
+  server.send(200, "application/json", j);
+}
+
+static void handlePage() {
+  if (!authed()) return;
+  Pager* p = pagerFromArg();
+  if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
+  startPage(*p);
+  server.send(200, "text/plain", "Paging");
+}
+static void handleCancel() {
+  if (!authed()) return;
+  Pager* p = pagerFromArg();
+  if (!p) { server.send(404, "text/plain", "Unknown pager"); return; }
+  cancelPage(*p);
+  server.send(200, "text/plain", "Cancelled");
+}
+
+// ======================= Setup / loop =======================
 void setup() {
   Serial.begin(115200);
   uint32_t t = millis();
   while (!Serial && millis() - t < 3000) delay(10);   // native-USB boards
   Serial.println("\nPool pager base");
+  bootId = esp_random();
+  nextPageId = (esp_random() & 0x7FFF) | 1;            // pagers ignore a page id they already have
+  rxQueue = xQueueCreate(32, sizeof(RxItem));
 
   if (!connectWifi()) startHotspot();
+  WiFi.setAutoReconnect(true);
+  radioBegin();
 
   if (MDNS.begin(BASE_HOSTNAME)) {
     MDNS.addService("http", "tcp", 80);
     Serial.printf("mDNS: http://%s.local (may not work on office networks)\n", BASE_HOSTNAME);
   }
   server.on("/", handleRoot);
+  server.on("/api/pagers", handlePagers);
+  server.on("/api/page", HTTP_POST, handlePage);
+  server.on("/api/cancel", HTTP_POST, handleCancel);
   server.begin();
 }
 
 void loop() {
   server.handleClient();
+  handleRx();
+  radioLoop();
 
-  // Reconnect if the office Wi-Fi drops
-  static uint32_t lastCheck = 0;
-  if (!apMode && millis() - lastCheck > 10000) {
+  // If the office Wi-Fi stays down, rejoin (this blocks for a while: pagers may briefly lose the base)
+  static uint32_t lastCheck = 0, downSince = 0;
+  static uint8_t lastCh = 0;
+  if (!apMode && millis() - lastCheck > 5000) {
     lastCheck = millis();
     if (WiFi.status() != WL_CONNECTED) {
-      Serial.println("Wi-Fi lost, reconnecting...");
-      if (!connectWifi()) startHotspot();
-    }
+      if (!downSince) downSince = millis();
+      if (millis() - downSince > 60000) {
+        Serial.println("Wi-Fi lost for a minute, reconnecting...");
+        if (!connectWifi()) startHotspot();
+        radioBegin();
+        downSince = 0;
+      }
+    } else downSince = 0;
+    uint8_t ch = currentChannel();
+    if (lastCh && ch != lastCh) Serial.printf("Wi-Fi channel changed %d -> %d (pagers will find it)\n", lastCh, ch);
+    lastCh = ch;
   }
 }

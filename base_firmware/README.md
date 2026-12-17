@@ -1,8 +1,9 @@
 # Base firmware (proof of concept)
 
-PlatformIO project for the pool pager base. **Step 1: network** (joins the
-office Wi-Fi from a list in `secrets.h`, falls back to its own hotspot,
-serves a status page). Queue, badge reader and pager radio come next.
+PlatformIO project for the pool pager base. **Step 2: network + pager radio** (joins the
+office Wi-Fi from a list in `secrets.h`, falls back to its own hotspot; sends the pager heartbeat
+over ESP-NOW; its page lists the pagers it hears with **Page / Cancel** buttons). Queue, badge
+reader and pager binding come next. Pager side: `pager_s3_firmware/`.
 
 **Status: written, not compiled or tested.**
 
@@ -23,6 +24,10 @@ Open this folder in PlatformIO. Environments:
 The serial monitor shows which network it joined and its IP address. Open
 `http://<that IP>/` from a PC or phone on the same network.
 
-Note: the office access point sets the Wi-Fi channel. Once the pager radio
-is added, the pagers either follow that channel or a separate radio-bridge
-ESP32 is used (see `docs/design.md`).
+## Pager radio
+- Heartbeat every second on the base's Wi-Fi channel (set by the office access point, or channel 1 on
+  the base's own hotspot). Pagers find the channel by themselves.
+- `PAGER_LINK_KEY` in `secrets.h` must match the pagers' key (both default to the same test key).
+- The page asks for the admin login (`admin` / `ADMIN_PASSWORD`) when one is set.
+- If the office Wi-Fi drops for over a minute, the base rejoins; that blocks the heartbeat for a few
+  seconds and can briefly trip the pagers' out-of-range alarm.
