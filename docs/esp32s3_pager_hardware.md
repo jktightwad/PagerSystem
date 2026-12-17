@@ -67,9 +67,10 @@ Module 3V3 ─┬─ touch sensor (J1)
 
 ## 4. LED ring
 - 16 × TUOZHAN **TZ-5050S2RGB-5V-I4-H1** (TZ2812, WS2812-compatible), chained LED1 → LED16.
-- **Colour order: assume GRB (WS2812 default) – (unverified)**: test with one red/green/blue frame.
+- **Colour order: GRB** (WS2812 default), confirmed on the first board with `s3_bench_test`.
 - Data is 3.3 V logic from GPIO5 through 330 Ω, with VDD up to 4.2 V. WS2812B accepts that
-  (high ≥ 0.7 × VDD = 2.94 V at 4.2 V); the TZ2812 threshold is **(unverified)**.
+  (high ≥ 0.7 × VDD = 2.94 V at 4.2 V); the TZ2812 datasheet threshold isn't checked, but the ring ran
+  correctly from 3.3 V data at VBAT ≈ 4.07 V on the first board.
 - Planned brightness cap: 64/255 (worst case about 250 mA for all-white).
 - Geometry (top view, board x to the right = the module's antenna end, y up; angle measured
   counter-clockwise from +x; radius 20.5 mm; **the chain runs clockwise**, 22.5° apart):
@@ -146,8 +147,21 @@ Module 3V3 ─┬─ touch sensor (J1)
 - USB: native USB on GPIO19/20 (not broken out on the board). If an upload fails, hold BOOT (GPIO0)
   while plugging in.
 
-## 10. Open items to check on the first boards
-1. LED colour order and that 3.3 V data drives the TZ2812 reliably at 4.2 V VDD.
+## 10. First board bench test (Dec 2026, `s3_bench_test`, USB power, no battery)
+- Unpowered resistance checks: all as designed (dividers 100 kΩ, pull-downs 100 kΩ, no shorts, D1 and Q3
+  the right way round, buzzer coil 15.4 Ω, switch contacts OK).
+- Powered from USB: module 5V 5.05 V, 3V3 3.285 V, no backfeed to the dock contacts (0.003 V), VBAT from
+  the charger 4.08 V, battery pad 3.91 V with the switch off (through Q3's diode) and 4.078 V on.
+- Firmware: VBAT read 4.07 V by the ADC (meter 4.08 V); dock sense 0.00 V undocked.
+- LED ring: GRB order, all 16 lit, LED1 at about 2 o'clock in the top view, chain clockwise.
+- Buzzer: works, loudest near 2.7 kHz, not very loud on USB power (no battery); recheck on battery and in the
+  enclosure (sound port).
+- Motor: works from GPIO13 PWM.
+- Not yet tested: touch sensor, docking (5 V into the dock connector), battery running and charging,
+  idle current.
+
+## 11. Open items to check on the first boards
+1. LED colour order (done: GRB) and 3.3 V data at a full 4.2 V VDD (worked at 4.07 V).
 2. Touch module output polarity.
 3. ADC calibration for both dividers.
 4. Buzzer loudness at 3.0–4.2 V and a comfortable duty.

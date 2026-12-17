@@ -25,7 +25,8 @@
 // Arduino IDE: board "ESP32S3 Dev Module", USB CDC On Boot: Enabled,
 // Flash Size: 4MB, PSRAM: QSPI PSRAM. PlatformIO: see platformio.ini.
 //
-// STATUS: written, not yet run on the board.
+// STATUS: runs on the first board (Dec 2026): GRB colour order confirmed, LED1 at ~2 o'clock, chain
+// clockwise, buzzer and motor work. Touch sensor not tested yet.
 
 #include <Adafruit_NeoPixel.h>
 
@@ -48,7 +49,7 @@
 #define DOCKED_MV        1500    // dock sense above this (at the pin) = docked
 #define LED_MIN_VBAT     3.5f    // TZ2812 minimum supply
 
-// Colour orders to try with 'x' (the TZ2812's order is not checked; GRB is the WS2812 default)
+// Colour orders to try with 'x' (GRB confirmed on the first board)
 const neoPixelType ORDERS[] = {NEO_GRB, NEO_RGB, NEO_BRG, NEO_BGR, NEO_RBG, NEO_GBR};
 const char* ORDER_NAMES[]  = {"GRB", "RGB", "BRG", "BGR", "RBG", "GBR"};
 int orderIdx = 0;
