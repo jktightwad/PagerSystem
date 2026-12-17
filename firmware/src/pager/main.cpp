@@ -48,7 +48,7 @@
 #endif
 
 #define FW_MAJOR 0
-#define FW_MINOR 3
+#define FW_MINOR 4
 
 #if defined(BOARD_LOLIN)
 // ---- Pins: LOLIN32 Lite prototype (docs/pager_wiring.md) ----
@@ -194,6 +194,8 @@ void radioBegin() {
 }
 
 bool linkUp() { return everLinked && millis() - lastHeartbeatMs < LINK_LOST_MS; }
+uint8_t hbStreak = 0;           // heartbeats since the link was last lost (back in range needs 3)
+uint32_t connectFxStart = 0;    // first contact after power-up: green flash + chirp-chirp, once
 
 bool wifiBusy();
 // Not hearing the base: step through the channels (stays put while heartbeats arrive, and while
@@ -272,9 +274,11 @@ void handleRx() {
     if (m.type == plink::HEARTBEAT) {
       bool wasUp = linkUp();
       memcpy(baseMac, it.src, 6);
+      if (millis() - lastHeartbeatMs > 3000) hbStreak = 0;          // a gap: count again
+      if (hbStreak < 255) hbStreak++;
       lastHeartbeatMs = millis();
       lastHbRssi = it.rssi;
-      if (!everLinked) Serial.printf("Base found on channel %d (%d dBm)\n", channel, it.rssi);
+      if (!everLinked) { Serial.printf("Base found on channel %d (%d dBm)\n", channel, it.rssi); connectFxStart = millis(); }
       everLinked = true;
       if (prefs.getUChar("ch", 0) != channel) prefs.putUChar("ch", channel);
       if (!wasUp) sendStatus();
@@ -401,6 +405,20 @@ void runTest() {                                                    // red, gree
   else { motor(false); Serial.println("Self test done"); setMode(docked ? M_DOCKED : M_IDLE); }
 }
 
+extern bool otaRunning;
+// First contact with the base after power-up: green flash x3 + chirp-chirp over whatever is showing, once
+void connectFx() {
+  if (!connectFxStart) return;
+  uint32_t t = millis() - connectFxStart;
+  if (t > 1000 || mode == M_OOR || mode == M_BACK || mode == M_ALERT || otaRunning) {
+    connectFxStart = 0; buzz(0); modeSince = millis();             // modeSince: makes the mode redraw
+    return;
+  }
+  bool chirp1 = t < 90, chirp2 = t >= 160 && t < 250;
+  buzz(chirp1 || chirp2 ? 2000 + (t % 160) * 12 : 0);
+  ringFill((t < 900 && (t % 300) < 150) ? rgb(0, 200, 0) : 0);
+}
+
 // ======================= Mode decisions =======================
 // True while a computer's USB port is connected to the S3 module's own USB (native USB serial). The LOLIN32
 // prototype's USB goes through a separate USB-serial chip, so it can't be detected this way.
@@ -434,7 +452,7 @@ void decideMode() {
     setMode(M_OOR);
     return;
   }
-  if (mode == M_OOR && up) { setMode(M_BACK); return; }
+  if (mode == M_OOR && up && hbStreak >= 3) { setMode(M_BACK); return; }   // 3 heartbeats in a row
   if (mode == M_DOCKED) setMode(M_IDLE);
 }
 
@@ -458,7 +476,7 @@ const size_t WIFI_COUNT = sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]);
 #else
 const size_t WIFI_COUNT = 0;
 #endif
-enum UpdState { U_OFF, U_JOINING, U_ONLINE, U_HOLD };
+enum UpdState { U_OFF, U_SCANNING, U_JOINING, U_ONLINE, U_HOLD };
 UpdState upd = U_OFF;
 size_t wifiIdx = 0;
 uint32_t updAt = 0, holdUntil = 0;
@@ -489,7 +507,7 @@ void startAnnounce() {
   Serial.printf("Showing the IP as Wi-Fi network \"%s\" for 3 minutes\n", ap.c_str());
 }
 
-bool wifiBusy() { return upd == U_JOINING || upd == U_ONLINE; }
+bool wifiBusy() { return upd == U_SCANNING || upd == U_JOINING || upd == U_ONLINE; }
 
 void otaSetup() {
   ArduinoOTA.setHostname(hostName.c_str());
@@ -520,19 +538,54 @@ void wifiOff(uint32_t holdMs, const char* why) {
 void wifiLoop() {
   if (WIFI_COUNT == 0) return;                      // no networks in secrets.h: USB updates only
 #ifdef WIFI_NETWORKS
+  // Charging (dock, or a computer on the S3's USB) = Wi-Fi first: no alarm can go off, and that's when
+  // updates happen. Off the dock the base link comes first.
+  bool wifiFirst = docked || usbHostConnected();
   bool want = WIFI_ALWAYS || docked;
   if (!want) { if (upd != U_OFF && !otaRunning) wifiOff(0, "lifted (Wi-Fi only on the dock)"); return; }
   switch (upd) {
     case U_HOLD:
+      if (wifiFirst && holdUntil > millis() + 10000) holdUntil = millis() + 10000;   // charging: retry soon
       if (millis() < holdUntil) break;
+      upd = U_OFF;
       // fall through: try again
     case U_OFF: {
-      // one network per attempt (rotating), and once the base's channel is known only on that channel,
-      // so joining never leaves a long gap in the heartbeats
+      // after power-up, give the base up to 20 s to be found first, so Wi-Fi can be joined on its channel
+      if (!everLinked && !wifiFirst && millis() < 20000) break;
+      // one network per attempt (rotating); off the dock and once the base's channel is known, only on
+      // that channel, so joining never leaves a long gap in the heartbeats
       const WifiCred& n = WIFI_LIST[wifiIdx % WIFI_COUNT];
-      Serial.printf("Joining Wi-Fi \"%s\"%s\n", n.ssid, everLinked ? " on the base's channel" : "");
-      if (everLinked) WiFi.begin(n.ssid, n.pass, channel);
-      else WiFi.begin(n.ssid, n.pass);
+      if (everLinked && !wifiFirst) {
+        // off the dock: look for the network on the base's channel ONLY (the radio never leaves it)
+        WiFi.scanNetworks(true, false, false, 300, channel);
+        upd = U_SCANNING; updAt = millis();
+        break;
+      }
+      Serial.printf("Joining Wi-Fi \"%s\"\n", n.ssid);
+      WiFi.begin(n.ssid, n.pass);
+      upd = U_JOINING; updAt = millis();
+      break;
+    }
+    case U_SCANNING: {
+      int found = WiFi.scanComplete();
+      if (found == WIFI_SCAN_RUNNING && millis() - updAt < 3000) break;
+      const WifiCred& n = WIFI_LIST[wifiIdx % WIFI_COUNT];
+      int best = -1;
+      for (int i = 0; i < found; i++)
+        if (WiFi.SSID(i) == n.ssid && WiFi.channel(i) == channel && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
+      if (best < 0) {
+        WiFi.scanDelete();
+        wifiIdx++;
+        Serial.printf("Wi-Fi \"%s\" isn't on the base's channel %d here\n", n.ssid, channel);
+        wifiOff(WIFI_MISMATCH_HOLD_MS, "no network on the base's channel (retry in 10 min, or at once on the dock)");
+        setChannel(channel);
+        break;
+      }
+      uint8_t bssid[6];
+      memcpy(bssid, WiFi.BSSID(best), 6);
+      WiFi.scanDelete();
+      Serial.printf("Joining Wi-Fi \"%s\" on the base's channel %d\n", n.ssid, channel);
+      WiFi.begin(n.ssid, n.pass, channel, bssid);               // that access point, no scanning
       upd = U_JOINING; updAt = millis();
       break;
     }
@@ -540,12 +593,14 @@ void wifiLoop() {
       if (WiFi.status() == WL_CONNECTED) {
         uint8_t apCh = WiFi.channel();
         // base heard recently on another channel: this network can't be used with it
-        if (everLinked && millis() - lastHeartbeatMs < 30000 && apCh != channel) {
+        if (!wifiFirst && everLinked && millis() - lastHeartbeatMs < 30000 && apCh != channel) {
           Serial.printf("Network is on channel %d, base on %d\n", apCh, channel);
           wifiOff(WIFI_MISMATCH_HOLD_MS, "network and base on different channels (retry in 10 min)");
           setChannel(channel);
           break;
         }
+        if (everLinked && apCh != channel)
+          Serial.printf("Charging: staying on Wi-Fi (channel %d) for updates; the base (channel %d) can't hear this pager until it's lifted\n", apCh, channel);
         upd = U_ONLINE; updAt = millis();
         WiFi.setSleep(false);
         channel = apCh;
@@ -563,7 +618,7 @@ void wifiLoop() {
     case U_ONLINE: {
       if (WiFi.status() != WL_CONNECTED) { upd = U_JOINING; updAt = millis(); break; }
       uint32_t since = max(lastHeartbeatMs, updAt);
-      if (!otaRunning && millis() - since > WIFI_NO_BASE_MS)
+      if (!otaRunning && !wifiFirst && millis() - since > WIFI_NO_BASE_MS)
         wifiOff(WIFI_HOLD_MS, "no base on the network's channel: looking on the others for 1 min");
       break;
     }
@@ -664,6 +719,7 @@ void loop() {
     case M_BACK:   runBack(); break;
     case M_TEST:   runTest(); break;
   }
+  connectFx();
   statusLoop();
   delay(5);
 }

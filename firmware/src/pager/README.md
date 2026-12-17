@@ -26,9 +26,12 @@ Pick the environment in PlatformIO's status bar (or the project tasks list) befo
   **PoolQueue-Pager3-192-168-1-90** (number, then IP with dashes) for 3 minutes.
 - The pager joins Wi-Fi whenever it can (`WIFI_ALWAYS`; set it to 0 in `firmware/include/secrets.h` for docked-only) and
   shows its IP on the base page and in `i`.
-- Once it knows the base's channel it only joins Wi-Fi on that channel. If it joins Wi-Fi but hears no base
-  there within 8 s, it drops Wi-Fi for a minute to find the base: the base link always comes first. Use
-  the same network for the base and the pagers.
+- **While charging** (on the dock, or a computer on the S3's USB) Wi-Fi comes first: the pager stays on the
+  network for updates even if the base is on another channel (no alarm can go off while charging).
+- **Off the dock** the base link comes first: the pager only joins Wi-Fi on the base's channel, and if it
+  hears no base on the network's channel within 8 s it drops Wi-Fi for a minute to find the base.
+- Best: put the base and the pagers on the same network and access point (with a mesh router or extenders,
+  units can be on different channels).
 - To upload: set `upload_port` in `platformio.ini` (`poolqueue-pager-<number>.local`, or the IP), set the
   `PAGER_OTA_PASSWORD` environment variable on your computer to `OTA_PASSWORD` from `firmware/include/secrets.h`, choose `pager_s3_ota` or
   `pager_lolin_ota`, Upload. The ring fills blue while it receives, then it restarts.
