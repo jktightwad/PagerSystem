@@ -20,10 +20,13 @@
 #include <esp_random.h>
 #include "pager_link.h"
 
-#if __has_include("secrets.h")
-#include "secrets.h"
+// Settings for the whole system: shared/pager_secrets.h (copy shared/pager_secrets.example.h)
+#if __has_include("pager_secrets.h")
+#include "pager_secrets.h"
+#elif __has_include("secrets.h")
+#include "secrets.h"                                    // older per-project file, still accepted
 #else
-#error "Missing include/secrets.h: copy include/secrets.example.h to include/secrets.h and fill it in"
+#error "Missing shared/pager_secrets.h: copy shared/pager_secrets.example.h to shared/pager_secrets.h and fill it in"
 #endif
 #ifndef PAGER_LINK_KEY
 #define PAGER_LINK_KEY "pool-pager-test-key-change-me"

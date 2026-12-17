@@ -38,11 +38,14 @@
 #include <Adafruit_NeoPixel.h>
 #include "pager_link.h"
 
-#if __has_include("secrets.h")
-#include "secrets.h"
+// Settings for the whole system: shared/pager_secrets.h (copy shared/pager_secrets.example.h)
+#if __has_include("pager_secrets.h")
+#include "pager_secrets.h"
+#elif __has_include("secrets.h")
+#include "secrets.h"                                    // older per-project file, still accepted
 #endif
 #ifndef PAGER_LINK_KEY
-#warning "No include/secrets.h with PAGER_LINK_KEY: using the built-in test key (must match the base)"
+#warning "No shared/pager_secrets.h: using the built-in test key (must match the base) and no Wi-Fi"
 #define PAGER_LINK_KEY "pool-pager-test-key-change-me"
 #endif
 

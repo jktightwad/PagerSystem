@@ -1,6 +1,8 @@
 {
   "folders": [
     { "name": "base_firmware", "path": "base_firmware" },
+    { "name": "pager_s3_firmware", "path": "pager_s3_firmware" },
+    { "name": "s3_bench_test", "path": "s3_bench_test" },
     { "name": "range_base", "path": "range_test/range_base" },
     { "name": "range_walker", "path": "range_test/range_walker" },
     { "name": "pn5180_csn_test", "path": "pn5180_csn_test" },

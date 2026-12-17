@@ -15,20 +15,20 @@ S3 board and the LOLIN32 Lite prototype. **Compiles; not yet run on either.**
 Pick the environment in PlatformIO's status bar (or the project tasks list) before Upload.
 
 ## First upload (USB)
-1. Copy `include/secrets.example.h` to `include/secrets.h` and fill it in: `PAGER_LINK_KEY` (same text as
-   the base), your Wi-Fi network(s) and an `OTA_PASSWORD`. Without `secrets.h`: built-in test key, no Wi-Fi.
+1. Settings come from the one file shared with the base: `shared/pager_secrets.h` (copy
+   `shared/pager_secrets.example.h`). Without it: built-in test key, no Wi-Fi.
 2. Plug the pager in by USB, choose `s3_pager` or `lolin_pager`, Upload.
 3. Serial Monitor: type `n3` then Enter to make it pager 3 (saved on the pager), then restart it so its
    network name becomes `pager-3`. `i` shows its status, Wi-Fi and IP.
 
 ## Updates over Wi-Fi
-- The pager joins Wi-Fi whenever it can (`WIFI_ALWAYS`; set it to 0 in `secrets.h` for docked-only) and
+- The pager joins Wi-Fi whenever it can (`WIFI_ALWAYS`; set it to 0 in `shared/pager_secrets.h` for docked-only) and
   shows its IP on the base page and in `i`.
 - Once it knows the base's channel it only joins Wi-Fi on that channel. If it joins Wi-Fi but hears no base
   there within 8 s, it drops Wi-Fi for a minute to find the base: the base link always comes first. Use
   the same network for the base and the pagers.
 - To upload: set `upload_port` in `platformio.ini` (`pager-<number>.local`, or the IP), set the
-  `PAGER_OTA_PASSWORD` environment variable on your computer to `OTA_PASSWORD`, choose `s3_pager_ota` or
+  `PAGER_OTA_PASSWORD` environment variable on your computer to `OTA_PASSWORD` from `shared/pager_secrets.h`, choose `s3_pager_ota` or
   `lolin_pager_ota`, Upload. The ring fills blue while it receives, then it restarts.
 
 ## What it does
