@@ -154,11 +154,12 @@ Module 3V3 ─┬─ touch sensor (J1)
   the charger 4.08 V, battery pad 3.91 V with the switch off (through Q3's diode) and 4.078 V on.
 - Firmware: VBAT read 4.07 V by the ADC (meter 4.08 V); dock sense 0.00 V undocked.
 - LED ring: GRB order, all 16 lit, LED1 at about 2 o'clock in the top view, chain clockwise.
-- Buzzer: works, loudest near 2.7 kHz, not very loud on USB power (no battery); recheck on battery and in the
-  enclosure (sound port).
+- Buzzer: works, loudest near 2.7 kHz, silent after each tone. Not very loud on USB alone; slightly louder with
+  the battery fitted. Recheck in the enclosure (sound port).
+- Battery fitted on the BATTERY pads: switch OFF = module off, VBAT 0.0 V; switch ON = runs. Charging from
+  USB: battery 3.963 V at rest, 4.013 V once USB was plugged in (charger working; current not measured).
 - Motor: works from GPIO13 PWM.
-- Not yet tested: touch sensor, docking (5 V into the dock connector), battery running and charging,
-  idle current.
+- Not yet tested: touch sensor, docking (5 V into the dock connector), charging current, idle current.
 
 ## 11. Open items to check on the first boards
 1. LED colour order (done: GRB) and 3.3 V data at a full 4.2 V VDD (worked at 4.07 V).
