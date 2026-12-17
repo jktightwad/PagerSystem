@@ -1,13 +1,35 @@
 # Pager firmware: ESP32-S3 pager board
 
 Firmware for the custom pager board (`pcb/pager_main`). First field-test version: paging, acknowledge and
-the out-of-range alarm, talking to `base_firmware` over ESP-NOW. **Compiles; not yet run on the board.**
+the out-of-range alarm, talking to `base_firmware` over ESP-NOW, with over-the-air updates. Builds for the
+S3 board and the LOLIN32 Lite prototype. **Compiles; not yet run on either.**
 
-## Upload
-1. Optional: copy `include/secrets.example.h` to `include/secrets.h` and set `PAGER_LINK_KEY` (the same
-   text in the base's `secrets.h`). Without it both use the same built-in test key.
-2. Open this folder (`pager_s3_firmware`) in PlatformIO, plug the pager in by USB, Upload.
-3. Serial Monitor: type `n3` then Enter to make it pager 3 (saved on the pager). `i` shows its status.
+## Builds
+| Environment | Hardware | Upload |
+|---|---|---|
+| `s3_pager` | ESP32-S3 pager board (`pcb/pager_main`) | USB |
+| `s3_pager_ota` | same | over Wi-Fi |
+| `lolin_pager` | LOLIN32 Lite prototype pager (`docs/pager_wiring.md`: active buzzer, pins 26/27/25/4/34/35) | USB |
+| `lolin_pager_ota` | same | over Wi-Fi |
+
+Pick the environment in PlatformIO's status bar (or the project tasks list) before Upload.
+
+## First upload (USB)
+1. Copy `include/secrets.example.h` to `include/secrets.h` and fill it in: `PAGER_LINK_KEY` (same text as
+   the base), your Wi-Fi network(s) and an `OTA_PASSWORD`. Without `secrets.h`: built-in test key, no Wi-Fi.
+2. Plug the pager in by USB, choose `s3_pager` or `lolin_pager`, Upload.
+3. Serial Monitor: type `n3` then Enter to make it pager 3 (saved on the pager), then restart it so its
+   network name becomes `pager-3`. `i` shows its status, Wi-Fi and IP.
+
+## Updates over Wi-Fi
+- The pager joins Wi-Fi whenever it can (`WIFI_ALWAYS`; set it to 0 in `secrets.h` for docked-only) and
+  shows its IP on the base page and in `i`.
+- Once it knows the base's channel it only joins Wi-Fi on that channel. If it joins Wi-Fi but hears no base
+  there within 8 s, it drops Wi-Fi for a minute to find the base: the base link always comes first. Use
+  the same network for the base and the pagers.
+- To upload: set `upload_port` in `platformio.ini` (`pager-<number>.local`, or the IP), set the
+  `PAGER_OTA_PASSWORD` environment variable on your computer to `OTA_PASSWORD`, choose `s3_pager_ota` or
+  `lolin_pager_ota`, Upload. The ring fills blue while it receives, then it restarts.
 
 ## What it does
 | Situation | Light | Sound / vibration |
@@ -23,10 +45,10 @@ the out-of-range alarm, talking to `base_firmware` over ESP-NOW. **Compiles; not
 Docking always ends a page or alarm. The timings are constants at the top of `src/main.cpp`.
 
 ## Radio
-- ESP-NOW only; the pager doesn't join any Wi-Fi network. It finds the base's channel by itself
-  (steps through channels 1-13 until it hears the heartbeat) and remembers it.
-- The radio listens all the time (no power saving yet): expect more current than the 63 mA bench idle,
-  so off-dock time is shorter than the final target. Measure it during the test.
+- ESP-NOW to the base. The pager finds the base's channel by itself (steps through channels 1-13 until it
+  hears the heartbeat) and remembers it.
+- The radio listens all the time and Wi-Fi stays on: expect well over the 63 mA bench idle (estimate
+  110-150 mA), so off-dock time is a few hours. Measure it during the test.
 
 ## Serial commands (type, then Enter)
 `n1`..`n15` set the pager number, `i` info, `t` self test, `a` fake page, `o` fake out of range

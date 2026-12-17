@@ -110,6 +110,7 @@ struct Pager {
   uint16_t battMv = 0, reportedPage = 0;
   int8_t rssiAtPager = 0, rssiAtBase = 0;
   uint32_t lastSeen = 0;
+  uint32_t ip = 0;                                     // pager's IP while it's on Wi-Fi (updates)
   // paging
   uint16_t pageId = 0;
   bool paging = false, delivered = false, acked = false, gaveUp = false;
@@ -168,7 +169,7 @@ static void handleRx() {
     bool isNew = p->lastSeen == 0;
     p->number = m.number; p->state = m.state; p->docked = m.docked; p->battMv = m.battMv;
     p->rssiAtPager = m.rssi; p->rssiAtBase = it.rssi; p->reportedPage = m.pageId;
-    p->fwMajor = m.fwMajor; p->fwMinor = m.fwMinor; p->lastSeen = millis();
+    p->fwMajor = m.fwMajor; p->fwMinor = m.fwMinor; p->lastSeen = millis(); p->ip = m.ip;
     if (isNew) Serial.printf("Pager %s (#%u) found, %d dBm\n", plink::macStr(p->mac).c_str(), p->number, it.rssi);
     if (p->paging && m.pageId == p->pageId) {
       if (m.state == plink::ST_ALERT || m.state == plink::ST_ACKED) p->delivered = true;
@@ -236,7 +237,7 @@ async function load(){
  document.getElementById('net').textContent=j.net+' · channel '+j.ch+' · up '+j.up+' s';
  const rows=j.pagers.map(p=>{const stale=p.ago>15;
   const st=stale?'<span class="bad">not heard</span>':(p.state=='out of range'?'<span class="bad">out of range</span>':p.state+(p.docked?' (docked)':''));
-  return '<tr><td><b>'+(p.num?('#'+p.num):'(no number)')+'</b> <span class="muted">'+p.mac.slice(-5)+' fw '+p.fw+'</span></td><td>'+st+'</td><td>'+p.page+'</td>'+
+  return '<tr><td><b>'+(p.num?('#'+p.num):'(no number)')+'</b> <span class="muted">'+p.mac.slice(-5)+' fw '+p.fw+(p.ip?' · '+p.ip:'')+'</span></td><td>'+st+'</td><td>'+p.page+'</td>'+
   '<td>'+p.rb+' / '+p.rp+' dBm</td><td>'+(p.mv/1000).toFixed(2)+' V</td><td>'+p.ago+' s</td>'+
   '<td><button onclick="act(\'page\',\''+p.mac+'\')">Page</button> <button onclick="act(\'cancel\',\''+p.mac+'\')">Cancel</button></td></tr>'}).join('');
  document.getElementById('rows').innerHTML=rows||'<tr><td colspan="7" class="muted">No pagers heard yet</td></tr>';
@@ -271,7 +272,8 @@ static void handlePagers() {
       j += "{\"mac\":\"" + plink::macStr(p.mac) + "\",\"num\":" + String(p.number) + ",\"state\":\"" + plink::stateName(p.state) +
            "\",\"docked\":" + String(p.docked ? "true" : "false") + ",\"page\":\"" + page + "\",\"rb\":" + String(p.rssiAtBase) +
            ",\"rp\":" + String(p.rssiAtPager) + ",\"mv\":" + String(p.battMv) + ",\"ago\":" + String((millis() - p.lastSeen) / 1000) +
-           ",\"fw\":\"" + String(p.fwMajor) + "." + String(p.fwMinor) + "\"}";
+           ",\"fw\":\"" + String(p.fwMajor) + "." + String(p.fwMinor) +
+           "\",\"ip\":\"" + (p.ip ? IPAddress(p.ip).toString() : String("")) + "\"}";
     }
   }
   j += "]}";

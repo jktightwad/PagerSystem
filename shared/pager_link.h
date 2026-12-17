@@ -9,7 +9,7 @@
 //   base  -> all   HEARTBEAT  every second: "the base is here, on this channel"
 //   base  -> pager PAGE       repeated until the pager reports it (state ALERT/ACKED with that page id)
 //   base  -> pager CANCEL     repeated a few times
-//   pager -> base  STATUS     every 3 s and on every change: state, battery, dock, page id, link RSSI
+//   pager -> base  STATUS     every 3 s and on every change: state, battery, dock, page id, link RSSI, IP
 #pragma once
 #include <Arduino.h>
 #include <string.h>
@@ -17,7 +17,7 @@
 
 namespace plink {
 
-const uint32_t MAGIC = 0x50475231;          // "PGR1"; change if the layout below changes
+const uint32_t MAGIC = 0x50475232;          // "PGR2"; change if the layout below changes
 
 enum MsgType : uint8_t { HEARTBEAT = 1, PAGE = 2, CANCEL = 3, STATUS = 4 };
 
@@ -49,6 +49,7 @@ struct __attribute__((packed)) Msg {
   int8_t   rssi;          // STATUS: signal of the base's last heartbeat at the pager
   uint8_t  fwMajor, fwMinor;
   uint8_t  channel;       // HEARTBEAT: the base's Wi-Fi channel
+  uint32_t ip;            // STATUS: the pager's IP while it's on Wi-Fi (for updates), else 0
   uint8_t  sig[8];        // HMAC-SHA256(key, everything above), first 8 bytes
 };
 

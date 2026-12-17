@@ -1,7 +1,13 @@
-// Pool pager firmware for the ESP32-S3 pager board (pcb/pager_main), first field-test version.
+// Pool pager firmware, first field-test version. Two builds (platformio.ini):
+//   s3_pager      the ESP32-S3 pager board (pcb/pager_main)
+//   lolin_pager   the LOLIN32 Lite prototype pager (docs/pager_wiring.md: active buzzer, other pins)
 //
-// Radio: ESP-NOW only (no office Wi-Fi on the pager). The base broadcasts a heartbeat every second;
-// the pager finds the base's channel by itself (scans channels 1-13) and reports its status.
+// Wi-Fi: the pager joins a network from secrets.h whenever it can (WIFI_ALWAYS 0: only on the dock)
+// and accepts over-the-air uploads (ArduinoOTA, PlatformIO env *_ota). It reports its IP to the base,
+// which shows it on its page. The base link comes first: see "Wi-Fi" below.
+//
+// Radio: ESP-NOW to the base. The base broadcasts a heartbeat every second; the pager finds the base's
+// channel by itself (scans channels 1-13) and reports its status. Wi-Fi (updates) as described below.
 // Messages: shared/pager_link.h. Hardware: docs/esp32s3_pager_hardware.md.
 //
 // Behaviour (lights use only pure red / green / blue, docs/design.md):
@@ -28,6 +34,7 @@
 #include <esp_wifi.h>
 #include <esp_random.h>
 #include <Preferences.h>
+#include <ArduinoOTA.h>
 #include <Adafruit_NeoPixel.h>
 #include "pager_link.h"
 
@@ -40,23 +47,44 @@
 #endif
 
 #define FW_MAJOR 0
-#define FW_MINOR 2
+#define FW_MINOR 3
 
-// ---- Pins (pcb/pager_main/design_main.py) ----
+#if defined(BOARD_LOLIN)
+// ---- Pins: LOLIN32 Lite prototype (docs/pager_wiring.md) ----
+#define BOARD_NAME     "LOLIN32"
+#define PIN_DOCK_ADC  34
+#define PIN_BATT_ADC  35
+#define PIN_TOUCH      4
+#define TOUCH_ACTIVE_HIGH 1
+#define PIN_RING      26
+#define PIN_BUZZER    27
+#define BUZZER_ACTIVE  1             // active buzzer: plain on/off (its own tone)
+#define PIN_MOTOR     25
+#define MOTOR_DUTY   230             // ~3 V on the 3.3 V rail, as the old pager firmware
+#define PIN_BOARD_LED 22             // on-board LED, kept off (active low)
+#else
+// ---- Pins: ESP32-S3 pager board (pcb/pager_main/design_main.py) ----
+#define BOARD_NAME     "S3"
 #define PIN_DOCK_ADC   1
 #define PIN_BATT_ADC   2
 #define PIN_TOUCH      4
 #define TOUCH_ACTIVE_HIGH 1          // not yet checked with the real touch module
 #define PIN_RING       5
 #define PIN_BUZZER    12
+#define BUZZER_ACTIVE  0             // passive buzzer: PWM tones only, never DC
 #define PIN_MOTOR     13
+#define MOTOR_DUTY   255             // 3 V motor on the 3.3 V rail
+#endif
+
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD ""
+#endif
 
 // ---- Tuning ----
 #define RING_LEDS        16
 #define MAX_BRIGHTNESS   64          // global cap (battery, LED current)
 #define DIVIDER_RATIO    2.0f
 #define DOCKED_VOLTS     3.0f        // dock input (after the /2 divider, scaled back) above this = docked
-#define MOTOR_DUTY       255         // 3 V motor on the 3.3 V rail
 const uint32_t LINK_LOST_MS   = 15000;   // no heartbeat this long = out of range (range tests: edge spots flicker)
 const uint32_t SCAN_AFTER_MS  = 5000;    // start looking on other channels after this long without a heartbeat
 const uint32_t SCAN_DWELL_MS  = 1200;    // per channel (heartbeat is every 1 s)
@@ -101,11 +129,15 @@ void sampleInputs() {
 
 // ======================= Outputs =======================
 uint32_t buzzFreq = 0;
-void buzz(uint32_t freq) {              // 0 = silent. Passive buzzer: PWM only, never DC.
+void buzz(uint32_t freq) {              // 0 = silent
   if (freq == buzzFreq) return;
   buzzFreq = freq;
+#if BUZZER_ACTIVE
+  digitalWrite(PIN_BUZZER, freq ? HIGH : LOW);   // active buzzer makes its own tone
+#else
   if (freq) { ledcChangeFrequency(PIN_BUZZER, freq, 8); ledcWrite(PIN_BUZZER, 128); }
-  else ledcWrite(PIN_BUZZER, 0);
+  else ledcWrite(PIN_BUZZER, 0);                  // passive: PWM only, never DC
+#endif
 }
 bool motorOn = false;
 void motor(bool on) {
@@ -162,8 +194,11 @@ void radioBegin() {
 
 bool linkUp() { return everLinked && millis() - lastHeartbeatMs < LINK_LOST_MS; }
 
-// Not hearing the base: step through the channels (stays put while heartbeats arrive)
+bool wifiBusy();
+// Not hearing the base: step through the channels (stays put while heartbeats arrive, and while
+// joined to Wi-Fi on the dock: then the access point sets the channel)
 void channelHunt() {
+  if (wifiBusy()) return;
   if (millis() - lastHeartbeatMs < SCAN_AFTER_MS && everLinked) return;
   if (millis() - lastHopMs < SCAN_DWELL_MS) return;
   lastHopMs = millis();
@@ -215,6 +250,7 @@ void sendStatus() {
   m.battMv = (uint16_t)(vbatCache * 1000);
   m.rssi = lastHbRssi;
   m.fwMajor = FW_MAJOR; m.fwMinor = FW_MINOR;
+  m.ip = WiFi.status() == WL_CONNECTED ? (uint32_t)WiFi.localIP() : 0;
   plink::seal(m, PAGER_LINK_KEY);
   esp_now_send(BROADCAST, (const uint8_t*)&m, sizeof(m));
 }
@@ -387,6 +423,114 @@ void decideMode() {
   if (mode == M_DOCKED) setMode(M_IDLE);
 }
 
+// ======================= Wi-Fi (updates, page later) =======================
+// WIFI_ALWAYS 1 (default): the pager joins a Wi-Fi network from secrets.h whenever it can; 0: only
+// while docked. Either way it then accepts ArduinoOTA uploads and reports its IP to the base.
+// The base link comes first: ESP-NOW has to use the access point's channel while joined, so if no
+// base heartbeat arrives on that channel within WIFI_NO_BASE_MS, Wi-Fi is dropped for
+// WIFI_HOLD_MS so the pager can look for the base on the other channels. If the base turns out to
+// be on a different channel from the network, Wi-Fi stays off for WIFI_MISMATCH_HOLD_MS.
+#ifndef WIFI_ALWAYS
+#define WIFI_ALWAYS 1
+#endif
+const uint32_t WIFI_NO_BASE_MS = 8000;
+const uint32_t WIFI_HOLD_MS = 60000;
+const uint32_t WIFI_MISMATCH_HOLD_MS = 600000;
+#ifdef WIFI_NETWORKS
+struct WifiCred { const char* ssid; const char* pass; };
+const WifiCred WIFI_LIST[] = WIFI_NETWORKS;
+const size_t WIFI_COUNT = sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]);
+#else
+const size_t WIFI_COUNT = 0;
+#endif
+enum UpdState { U_OFF, U_JOINING, U_ONLINE, U_HOLD };
+UpdState upd = U_OFF;
+size_t wifiIdx = 0;
+uint32_t updAt = 0, holdUntil = 0;
+bool otaStarted = false, otaRunning = false;
+String hostName;
+
+bool wifiBusy() { return upd == U_JOINING || upd == U_ONLINE; }
+
+void otaSetup() {
+  ArduinoOTA.setHostname(hostName.c_str());
+  if (strlen(OTA_PASSWORD)) ArduinoOTA.setPassword(OTA_PASSWORD);
+  ArduinoOTA.onStart([]() { otaRunning = true; quiet(); ringFill(0); Serial.println("Update: receiving"); });
+  ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
+    int lit = RING_LEDS * done / total;
+    ring.clear();
+    for (int i = 0; i < lit; i++) ring.setPixelColor(i, rgb(0, 0, 120));
+    ring.show();
+  });
+  ArduinoOTA.onEnd([]() { Serial.println("Update: done, restarting"); });
+  ArduinoOTA.onError([](ota_error_t e) { otaRunning = false; Serial.printf("Update: error %u\n", e); });
+  ArduinoOTA.begin();
+  otaStarted = true;
+}
+
+void wifiOff(uint32_t holdMs, const char* why) {
+  WiFi.disconnect(false, false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
+  upd = holdMs ? U_HOLD : U_OFF;
+  holdUntil = millis() + holdMs;
+  lastHopMs = millis();
+  Serial.printf("Wi-Fi off: %s\n", why);
+}
+
+void wifiLoop() {
+  if (WIFI_COUNT == 0) return;                      // no networks in secrets.h: USB updates only
+#ifdef WIFI_NETWORKS
+  bool want = WIFI_ALWAYS || docked;
+  if (!want) { if (upd != U_OFF && !otaRunning) wifiOff(0, "lifted (Wi-Fi only on the dock)"); return; }
+  switch (upd) {
+    case U_HOLD:
+      if (millis() < holdUntil) break;
+      // fall through: try again
+    case U_OFF: {
+      // one network per attempt (rotating), and once the base's channel is known only on that channel,
+      // so joining never leaves a long gap in the heartbeats
+      const WifiCred& n = WIFI_LIST[wifiIdx % WIFI_COUNT];
+      Serial.printf("Joining Wi-Fi \"%s\"%s\n", n.ssid, everLinked ? " on the base's channel" : "");
+      if (everLinked) WiFi.begin(n.ssid, n.pass, channel);
+      else WiFi.begin(n.ssid, n.pass);
+      upd = U_JOINING; updAt = millis();
+      break;
+    }
+    case U_JOINING:
+      if (WiFi.status() == WL_CONNECTED) {
+        uint8_t apCh = WiFi.channel();
+        // base heard recently on another channel: this network can't be used with it
+        if (everLinked && millis() - lastHeartbeatMs < 30000 && apCh != channel) {
+          Serial.printf("Network is on channel %d, base on %d\n", apCh, channel);
+          wifiOff(WIFI_MISMATCH_HOLD_MS, "network and base on different channels (retry in 10 min)");
+          setChannel(channel);
+          break;
+        }
+        upd = U_ONLINE; updAt = millis();
+        WiFi.setSleep(false);
+        channel = apCh;
+        Serial.printf("Wi-Fi: %s  IP %s  (%s.local)  channel %d\n", WiFi.SSID().c_str(),
+                      WiFi.localIP().toString().c_str(), hostName.c_str(), channel);
+        if (!otaStarted) otaSetup();
+        sendStatus();
+      } else if (millis() - updAt > 8000) {          // not joined: next network on the next attempt
+        wifiIdx++;
+        wifiOff(WIFI_HOLD_MS, "network not joined (next try in 1 min)");
+        setChannel(channel);
+      }
+      break;
+    case U_ONLINE: {
+      if (WiFi.status() != WL_CONNECTED) { upd = U_JOINING; updAt = millis(); break; }
+      uint32_t since = max(lastHeartbeatMs, updAt);
+      if (!otaRunning && millis() - since > WIFI_NO_BASE_MS)
+        wifiOff(WIFI_HOLD_MS, "no base on the network's channel: looking on the others for 1 min");
+      break;
+    }
+  }
+#endif
+  if (otaStarted && upd == U_ONLINE) ArduinoOTA.handle();
+}
+
 // ======================= Serial =======================
 void printInfo() {
   Serial.printf("Pager #%u  fw %d.%d  MAC %s\n", pagerNumber, FW_MAJOR, FW_MINOR, WiFi.macAddress().c_str());
@@ -395,6 +539,10 @@ void printInfo() {
                 linkUp() ? "in range" : (everLinked ? "LOST" : "not found yet"));
   if (everLinked) Serial.printf(" (last heartbeat %lu ms ago, %d dBm)", (unsigned long)(millis() - lastHeartbeatMs), lastHbRssi);
   Serial.println();
+  if (WIFI_COUNT == 0) Serial.println("Wi-Fi / updates: USB only (no WIFI_NETWORKS in secrets.h)");
+  else if (upd == U_ONLINE) Serial.printf("Wi-Fi / updates: ready at %s (%s.local)\n", WiFi.localIP().toString().c_str(), hostName.c_str());
+  else if (upd == U_HOLD) Serial.printf("Wi-Fi: off for %lu s more (base link first)\n", (unsigned long)((holdUntil - millis()) / 1000));
+  else Serial.println(upd == U_JOINING ? "Wi-Fi: joining..." : (WIFI_ALWAYS ? "Wi-Fi: off" : "Wi-Fi: dock the pager to enable updates"));
 }
 void help() {
   Serial.println("Commands: n<1-15> set number (e.g. n3), i info, t self test, a fake page, o fake out of range, h help");
@@ -423,7 +571,14 @@ void serialLoop() {
 
 // ======================= Setup / loop =======================
 void setup() {
+#if BUZZER_ACTIVE
+  pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);       // outputs safe first
+#else
   ledcAttach(PIN_BUZZER, 2700, 8); ledcWrite(PIN_BUZZER, 0);       // outputs safe first
+#endif
+#ifdef PIN_BOARD_LED
+  pinMode(PIN_BOARD_LED, OUTPUT); digitalWrite(PIN_BOARD_LED, HIGH);
+#endif
   ledcAttach(PIN_MOTOR, 20000, 8); ledcWrite(PIN_MOTOR, 0);
   pinMode(PIN_TOUCH, TOUCH_ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP);
   analogSetPinAttenuation(PIN_BATT_ADC, ADC_11db);
@@ -441,7 +596,9 @@ void setup() {
   docked = onDockRaw();
 
   radioBegin();
-  Serial.printf("\nPool pager (S3) fw %d.%d, pager #%u, MAC %s\n", FW_MAJOR, FW_MINOR, pagerNumber, WiFi.macAddress().c_str());
+  hostName = pagerNumber ? "pager-" + String(pagerNumber) : "pager-" + WiFi.macAddress().substring(12, 14) + WiFi.macAddress().substring(15, 17);
+  hostName.toLowerCase();
+  Serial.printf("\nPool pager (%s) fw %d.%d, pager #%u, MAC %s\n", BOARD_NAME, FW_MAJOR, FW_MINOR, pagerNumber, WiFi.macAddress().c_str());
   if (pagerNumber == 0) Serial.println("Pager number not set: type n1 .. n15");
   help();
   mode = docked ? M_DOCKED : M_IDLE; modeSince = millis();
@@ -453,6 +610,8 @@ void loop() {
   channelHunt();
   touchLoop();
   serialLoop();
+  wifiLoop();
+  if (otaRunning) { delay(1); return; }               // an upload is in progress: nothing else
   decideMode();
   switch (mode) {
     case M_DOCKED: runDocked(); break;
